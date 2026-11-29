@@ -6,6 +6,9 @@ import {
   addSurfaceSign,
   setSurfaceMatrix,
 } from "./surface.js";
+import { tagNightSign } from "./atmosphere.js";
+
+const addLitSurfaceSign = (...args) => tagNightSign(addSurfaceSign(...args));
 
 // Reusable unit geometries for shared details
 const unitCylinderGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 12).rotateX(
@@ -224,6 +227,74 @@ export function createVillage(parent) {
     }),
   };
 
+  // Varied night-glow profiles sharing identical noon baselines (zero extra draw calls)
+  const makeNightVariant = (baseMat, nightGlow) => {
+    const mat = baseMat.clone();
+    mat.userData.nightGlow = nightGlow;
+    return mat;
+  };
+  const windowLitVariants = [
+    makeNightVariant(mats.windowLit, {
+      baseEmissive: 0xffc966,
+      nightEmissive: 0xffbc4c,
+      baseEmissiveIntensity: 1.1,
+      nightEmissiveIntensity: 2.5,
+    }),
+    makeNightVariant(mats.windowLit, {
+      baseEmissive: 0xffc966,
+      nightEmissive: 0xffd786,
+      baseEmissiveIntensity: 1.1,
+      nightEmissiveIntensity: 1.95,
+    }),
+    makeNightVariant(mats.windowLit, {
+      baseEmissive: 0xffc966,
+      nightEmissive: 0xf2ab5a,
+      baseEmissiveIntensity: 1.1,
+      nightEmissiveIntensity: 1.45,
+    }),
+  ];
+  const makeUpstairsGlass = (nightEmissiveIntensity) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x9edbe0,
+      emissive: 0xffcf7a,
+      emissiveIntensity: 0,
+      roughness: 0.25,
+      metalness: 0.75,
+    });
+    mat.userData.nightGlow = {
+      baseEmissiveIntensity: 0,
+      nightEmissiveIntensity,
+    };
+    return mat;
+  };
+  const glassReflectVariants = [
+    makeUpstairsGlass(1.05),
+    makeUpstairsGlass(0.38),
+  ];
+  const lanternGlowVariants = [
+    makeNightVariant(mats.lanternGlow, {
+      baseEmissive: 0xffb847,
+      nightEmissive: 0xffae34,
+      baseEmissiveIntensity: 2.0,
+      nightEmissiveIntensity: 3.3,
+    }),
+    makeNightVariant(mats.lanternGlow, {
+      baseEmissive: 0xffb847,
+      nightEmissive: 0xffc768,
+      baseEmissiveIntensity: 2.0,
+      nightEmissiveIntensity: 2.85,
+    }),
+  ];
+  let windowVariantIdx = 0;
+  let upperWindowVariantIdx = 0;
+  let lanternVariantIdx = 0;
+  const nextWindowMat = () =>
+    windowLitVariants[windowVariantIdx++ % windowLitVariants.length];
+  const nextUpperGlassMat = () =>
+    glassReflectVariants[upperWindowVariantIdx++ % glassReflectVariants.length];
+  const nextLanternMat = () =>
+    lanternGlowVariants[lanternVariantIdx++ % lanternGlowVariants.length];
+
   // ==========================================
   // 1. GROUND PAVING & THOROUGHFARES
   // ==========================================
@@ -270,7 +341,7 @@ export function createVillage(parent) {
   addSurfaceBox(parent, mats.awningGold, 4.6, -284.9, 0.5, 0.08, 1.6, 2.2);
 
   // Entry Signboard facing approaching players (+Y direction)
-  addSurfaceSign(
+  addLitSurfaceSign(
     parent,
     "GREENWAY COMMONS\nVillage Square & Orchard",
     0,
@@ -431,7 +502,7 @@ export function createVillage(parent) {
         if (Math.abs(winY - doorY) > 1.2) {
           addSurfaceBox(
             parent,
-            mats.windowLit,
+            nextWindowMat(),
             wallFaceS + 0.05,
             winY,
             0.1,
@@ -462,7 +533,7 @@ export function createVillage(parent) {
           if (twoStory) {
             addSurfaceBox(
               parent,
-              mats.glassReflect,
+              nextUpperGlassMat(),
               wallFaceS + 0.05,
               winY,
               0.1,
@@ -539,7 +610,7 @@ export function createVillage(parent) {
         if (Math.abs(winY - doorY) > 1.2) {
           addSurfaceBox(
             parent,
-            mats.windowLit,
+            nextWindowMat(),
             wallFaceS - 0.05,
             winY,
             0.1,
@@ -570,7 +641,7 @@ export function createVillage(parent) {
           if (twoStory) {
             addSurfaceBox(
               parent,
-              mats.glassReflect,
+              nextUpperGlassMat(),
               wallFaceS - 0.05,
               winY,
               0.1,
@@ -635,7 +706,7 @@ export function createVillage(parent) {
         const winS = s + wOff;
         addSurfaceBox(
           parent,
-          mats.windowLit,
+          nextWindowMat(),
           winS,
           wallFaceY - 0.05,
           1.5,
@@ -656,7 +727,7 @@ export function createVillage(parent) {
         if (twoStory) {
           addSurfaceBox(
             parent,
-            mats.glassReflect,
+            nextUpperGlassMat(),
             winS,
             wallFaceY - 0.05,
             1.3,
@@ -962,7 +1033,7 @@ export function createVillage(parent) {
     addSurfaceBox(parent, mats.wroughtIron, s, y, 0.4, 0.4, 0.4, 0);
     addSurfaceBox(parent, mats.wroughtIron, s, y, 0.18, 0.18, 3.2, 0.4);
     addSurfaceBox(parent, mats.wroughtIron, s, y, 0.5, 0.5, 0.1, 3.55);
-    addSurfaceBox(parent, mats.lanternGlow, s, y, 0.36, 0.36, 0.45, 3.65);
+    addSurfaceBox(parent, nextLanternMat(), s, y, 0.36, 0.36, 0.45, 3.65);
     addSurfaceBox(parent, mats.roofTeal, s, y, 0.55, 0.55, 0.2, 4.1);
     obstacles.push({
       theta: s / RADIUS,
@@ -1253,7 +1324,7 @@ export function createVillage(parent) {
   // ==========================================
   // 1. Sign pointing East towards Glasshouse 01 near Square entrance (s=4.2, y=-246.5)
   addSurfaceBox(parent, mats.woodDark, 4.2, -246.5, 0.22, 0.22, 2.4, 0);
-  addSurfaceSign(
+  addLitSurfaceSign(
     parent,
     "GLASSHOUSE 01  -->\nEast Lane (s = 64)",
     4.2,
@@ -1264,7 +1335,7 @@ export function createVillage(parent) {
 
   // 2. Sign pointing West towards Orchard Overlook along Promenade (s=-4.2, y=-176.0)
   addSurfaceBox(parent, mats.woodDark, -4.2, -176.0, 0.22, 0.22, 2.4, 0);
-  addSurfaceSign(
+  addLitSurfaceSign(
     parent,
     "<--  ORCHARD OVERLOOK\nWest Lane (s = -58)",
     -4.2,
@@ -1275,7 +1346,7 @@ export function createVillage(parent) {
 
   // 3. Sign at the Overlook stair approach (s=-55.5, y=-164.0)
   addSurfaceBox(parent, mats.woodDark, -55.5, -164.0, 0.2, 0.2, 2.2, 0);
-  addSurfaceSign(
+  addLitSurfaceSign(
     parent,
     "ORCHARD OVERLOOK\nObservation Deck",
     -55.5,

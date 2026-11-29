@@ -1,0 +1,278 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1690" height="1080" viewBox="0 0 1690 1080"><defs>
+<pattern id="rows" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(90)"><line x1="0" y1="0" x2="0" y2="12" stroke="#a8c070" stroke-width="3"/></pattern>
+<pattern id="trees" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="5" cy="6" r="4" fill="#5c9d6c"/><circle cx="16" cy="16" r="5" fill="#5c9d6c"/></pattern>
+<pattern id="blk55" width="27.5" height="27.5" patternUnits="userSpaceOnUse"><rect width="23.5" height="23.5" x="2" y="2" fill="#c97a56" opacity="0.55"/></pattern>
+<pattern id="blk70" width="35" height="35" patternUnits="userSpaceOnUse"><rect width="30" height="30" x="2.5" y="2.5" fill="#000" opacity="0.08"/></pattern>
+<pattern id="blk80" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="34" height="34" x="3" y="3" fill="#000" opacity="0.07"/></pattern>
+</defs>
+<style>
+text{font-family:'Segoe UI',Helvetica,Arial,sans-serif}
+.title{font-size:26px;font-weight:700;letter-spacing:3px;fill:#f2ede2}
+.subtitle{font-size:14px;fill:#a9bcc3}
+.sec{font-size:13px;font-weight:700;letter-spacing:2px;fill:#e9e4d6}
+.band{font-size:12px;fill:#c3d0d5}
+.tick{font-size:11px;fill:#8fa4ad}
+.zl{font-size:14px;font-weight:700;fill:#1d2428}
+.bl{font-size:13px;font-weight:800;fill:#1a1020;letter-spacing:.5px}
+.zs{font-size:10.5px;fill:#2c3539}
+.zs2{font-size:10.5px;fill:#a9bcc3}
+.st{font-size:11px;font-weight:700;fill:#fff;paint-order:stroke;stroke:#0f1a1f;stroke-width:3px}
+.lg{font-size:12px;fill:#d6dfe2}
+.foot{font-size:11.5px;fill:#8fa4ad}
+.plan{opacity:.9;stroke:#0f1a1f;stroke-width:1;stroke-dasharray:4 3}
+.built{stroke:#111;stroke-width:3}
+.zl,.bl,.zs{paint-order:stroke;stroke:rgba(255,250,240,.6);stroke-width:3px;stroke-linejoin:round}
+</style><rect width="1690" height="1080" fill="#0f1a1f"/><g transform="translate(80,0)"><rect x="0" y="0" width="1560" height="1130" fill="#0f1a1f"/>
+<rect x="70" y="120" width="1130.9733552923256" height="900" fill="#203038"/>
+<rect x="73.4" y="993.5" width="276.0" height="23.0" fill="#bcc2cc" class="plan"/>
+<rect x="356.4" y="993.5" width="275.5" height="23.0" fill="#bcc2cc" class="plan"/>
+<rect x="638.9" y="993.5" width="276.0" height="23.0" fill="#bcc2cc" class="plan"/>
+<rect x="921.9" y="993.5" width="275.5" height="23.0" fill="#bcc2cc" class="plan"/>
+<rect x="73.4" y="123.5" width="276.0" height="23.0" fill="#bcc2cc" class="plan"/>
+<rect x="356.4" y="123.5" width="275.5" height="23.0" fill="#f2e28c" class="plan"/>
+<rect x="638.9" y="123.5" width="276.0" height="23.0" fill="#bcc2cc" class="plan"/>
+<rect x="921.9" y="123.5" width="275.5" height="23.0" fill="#bcc2cc" class="plan"/>
+<rect x="73.4" y="863.5" width="276.0" height="123.0" fill="#d6e6a4" class="plan"/>
+<rect x="73.4" y="863.5" width="276.0" height="123.0" fill="url(#rows)" class="nofx"/>
+<rect x="356.4" y="863.5" width="275.5" height="123.0" fill="#d6e6a4" class="plan"/>
+<rect x="356.4" y="863.5" width="275.5" height="123.0" fill="url(#rows)" class="nofx"/>
+<rect x="638.9" y="863.5" width="276.0" height="123.0" fill="#d6e6a4" class="plan"/>
+<rect x="638.9" y="863.5" width="276.0" height="123.0" fill="url(#rows)" class="nofx"/>
+<rect x="921.9" y="863.5" width="275.5" height="123.0" fill="#d6e6a4" class="plan"/>
+<rect x="921.9" y="863.5" width="275.5" height="123.0" fill="url(#rows)" class="nofx"/>
+<rect x="73.4" y="723.5" width="276.0" height="133.0" fill="#efd5ae" class="plan"/>
+<rect x="73.4" y="723.5" width="276.0" height="133.0" fill="url(#blk80)" class="nofx"/>
+<rect x="356.4" y="723.5" width="275.5" height="133.0" fill="#efd5ae" class="plan"/>
+<rect x="356.4" y="723.5" width="275.5" height="133.0" fill="url(#blk80)" class="nofx"/>
+<rect x="638.9" y="723.5" width="276.0" height="133.0" fill="#7fb98c" class="plan"/>
+<rect x="638.9" y="723.5" width="276.0" height="133.0" fill="url(#trees)" class="nofx"/>
+<rect x="921.9" y="723.5" width="275.5" height="133.0" fill="#efd5ae" class="plan"/>
+<rect x="921.9" y="723.5" width="275.5" height="133.0" fill="url(#blk80)" class="nofx"/>
+<rect x="73.4" y="423.5" width="276.0" height="293.0" fill="#e39a74" class="plan"/>
+<rect x="73.4" y="423.5" width="276.0" height="293.0" fill="url(#blk55)" class="nofx"/>
+<rect x="356.4" y="423.5" width="275.5" height="293.0" fill="#efd5ae" class="plan"/>
+<rect x="356.4" y="423.5" width="275.5" height="293.0" fill="url(#blk70)" class="nofx"/>
+<rect x="638.9" y="423.5" width="276.0" height="293.0" fill="#9fd0a6" class="plan"/>
+<rect x="638.9" y="423.5" width="276.0" height="293.0" fill="url(#trees)" class="nofx"/>
+<rect x="921.9" y="423.5" width="275.5" height="293.0" fill="#efd5ae" class="plan"/>
+<rect x="921.9" y="423.5" width="275.5" height="293.0" fill="url(#blk70)" class="nofx"/>
+<rect x="73.4" y="263.5" width="276.0" height="153.0" fill="#e39a74" class="plan"/>
+<rect x="73.4" y="263.5" width="276.0" height="153.0" fill="url(#blk55)" class="nofx"/>
+<rect x="356.4" y="263.5" width="275.5" height="153.0" fill="#e7b9c9" class="plan"/>
+<rect x="356.4" y="263.5" width="275.5" height="153.0" fill="url(#blk70)" class="nofx"/>
+<rect x="638.9" y="263.5" width="276.0" height="153.0" fill="#7fb98c" class="plan"/>
+<rect x="638.9" y="263.5" width="276.0" height="153.0" fill="url(#trees)" class="nofx"/>
+<rect x="921.9" y="263.5" width="275.5" height="153.0" fill="#b9c8ee" class="plan"/>
+<rect x="921.9" y="263.5" width="275.5" height="153.0" fill="url(#blk70)" class="nofx"/>
+<rect x="73.4" y="153.5" width="276.0" height="103.0" fill="#efd5ae" class="plan"/>
+<rect x="73.4" y="153.5" width="276.0" height="103.0" fill="url(#blk80)" class="nofx"/>
+<rect x="356.4" y="153.5" width="275.5" height="103.0" fill="#d6e6a4" class="plan"/>
+<rect x="356.4" y="153.5" width="275.5" height="103.0" fill="url(#rows)" class="nofx"/>
+<rect x="638.9" y="153.5" width="276.0" height="103.0" fill="#7fb98c" class="plan"/>
+<rect x="638.9" y="153.5" width="276.0" height="103.0" fill="url(#trees)" class="nofx"/>
+<rect x="921.9" y="153.5" width="275.5" height="103.0" fill="#efd5ae" class="plan"/>
+<rect x="921.9" y="153.5" width="275.5" height="103.0" fill="url(#blk80)" class="nofx"/>
+<path d="M766.4,985.0 C801.4,880.0 741.4,805.0 781.4,720.0 S751.4,615.0 776.9,580.0 M776.9,535.0 C806.4,480.0 756.4,420.0 784.4,371.0" fill="none" stroke="#7cbadb" stroke-width="5" stroke-linecap="round"/>
+<ellipse cx="776.9" cy="557.5" rx="60.0" ry="26.0" fill="#7cbadb" stroke="#2d6f92" stroke-dasharray="5 3"/>
+<circle cx="736.4" cy="830.0" r="6" fill="#7cbadb"/>
+<circle cx="821.4" cy="770.0" r="6" fill="#7cbadb"/>
+<circle cx="761.4" cy="760.0" r="6" fill="#7cbadb"/>
+<ellipse cx="286.4" cy="205.0" rx="35.0" ry="23.0" fill="#f2e28c" stroke="#7a6a1a"/>
+<rect x="166.4" y="735.0" width="117.5" height="91.0" fill="#f5b86b" class="built"/>
+<rect x="161.4" y="275.0" width="110.0" height="107.5" fill="#b98be0" class="built"/>
+<rect x="699.4" y="275.0" width="155.0" height="140.0" fill="#5fae74" class="built"/>
+<rect x="761.9" y="319.0" width="45.0" height="52.0" rx="8" fill="#7cbadb"/>
+<circle cx="819.4" cy="308.0" r="5" fill="#fff4c2" stroke="#3b2f00"/>
+<polyline points="211.4,990.0 211.4,150.0" fill="none" stroke="#ff6b5a" stroke-width="3" stroke-dasharray="9 6" opacity="0.9" stroke-linecap="round"/>
+<polyline points="211.4,836.0 211.4,316.5" fill="none" stroke="#ff6b5a" stroke-width="5"  stroke-linecap="round"/>
+<polyline points="70.5,400.0 1200.5,400.0" fill="none" stroke="#ffd24a" stroke-width="3" stroke-dasharray="9 6" opacity="0.9" stroke-linecap="round"/>
+<polyline points="216.4,400.0 773.9,400.0" fill="none" stroke="#ffd24a" stroke-width="5"  stroke-linecap="round"/>
+<polyline points="70.5,795.0 1200.5,795.0" fill="none" stroke="#4ad6ff" stroke-width="3" stroke-dasharray="9 6" opacity="0.9" stroke-linecap="round"/>
+<polyline points="70.5,570.0 1200.5,570.0" fill="none" stroke="#b46bff" stroke-width="3" stroke-dasharray="9 6" opacity="0.9" stroke-linecap="round"/>
+<polyline points="776.9,990.0 776.9,580.0" fill="none" stroke="#5cf08a" stroke-width="3" stroke-dasharray="9 6" opacity="0.9" stroke-linecap="round"/>
+<polyline points="776.9,535.0 776.9,420.0" fill="none" stroke="#5cf08a" stroke-width="3" stroke-dasharray="9 6" opacity="0.9" stroke-linecap="round"/>
+<line x1="493.9" y1="990.0" x2="493.9" y2="150.0" stroke="#ffffff" stroke-width="1.6" stroke-dasharray="1 5" opacity="0.8"/>
+<line x1="1059.4" y1="990.0" x2="1059.4" y2="150.0" stroke="#ffffff" stroke-width="1.6" stroke-dasharray="1 5" opacity="0.8"/>
+<circle cx="211.4" cy="570.0" r="7" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="211.4" cy="400.0" r="7" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="211.4" cy="795.0" r="7" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="776.9" cy="400.0" r="7" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="776.9" cy="570.0" r="7" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="776.9" cy="795.0" r="7" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="493.9" cy="795.0" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="493.9" cy="570.0" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="493.9" cy="400.0" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="1059.4" cy="795.0" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="1059.4" cy="570.0" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="1059.4" cy="400.0" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="211.4" cy="352.5" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="211.4" cy="322.5" r="4.5" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="211.4" cy="970.0" r="7" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="211.4" cy="170.0" r="7" fill="#fff" stroke="#111" stroke-width="2"/>
+<line x1="70" x2="1200.9733552923256" y1="150.0" y2="150.0" stroke="#0f1a1f" stroke-width="2"/>
+<line x1="70" x2="1200.9733552923256" y1="260.0" y2="260.0" stroke="#0f1a1f" stroke-width="2"/>
+<line x1="70" x2="1200.9733552923256" y1="420.0" y2="420.0" stroke="#0f1a1f" stroke-width="2"/>
+<line x1="70" x2="1200.9733552923256" y1="720.0" y2="720.0" stroke="#0f1a1f" stroke-width="2"/>
+<line x1="70" x2="1200.9733552923256" y1="860.0" y2="860.0" stroke="#0f1a1f" stroke-width="2"/>
+<line x1="70" x2="1200.9733552923256" y1="990.0" y2="990.0" stroke="#0f1a1f" stroke-width="2"/>
+<rect x="70" y="120" width="1130.9733552923256" height="900" fill="none" stroke="#8fa4ad"/>
+<line x1="352.9" x2="352.9" y1="120" y2="1020" stroke="#0f1a1f" stroke-width="2"/>
+<line x1="635.4" x2="635.4" y1="120" y2="1020" stroke="#0f1a1f" stroke-width="2"/>
+<line x1="918.4" x2="918.4" y1="120" y2="1020" stroke="#0f1a1f" stroke-width="2"/>
+<rect x="1270.9733552923256" y="138" width="18" height="12" fill="#e39a74" stroke="#0f1a1f"/>
+<rect x="1270.9733552923256" y="157" width="18" height="12" fill="#efd5ae" stroke="#0f1a1f"/>
+<rect x="1270.9733552923256" y="176" width="18" height="12" fill="#e7b9c9" stroke="#0f1a1f"/>
+<rect x="1270.9733552923256" y="195" width="18" height="12" fill="#b9c8ee" stroke="#0f1a1f"/>
+<rect x="1270.9733552923256" y="214" width="18" height="12" fill="#9fd0a6" stroke="#0f1a1f"/>
+<rect x="1270.9733552923256" y="233" width="18" height="12" fill="#7fb98c" stroke="#0f1a1f"/>
+<rect x="1270.9733552923256" y="252" width="18" height="12" fill="#d6e6a4" stroke="#0f1a1f"/>
+<rect x="1270.9733552923256" y="271" width="18" height="12" fill="#7cbadb" stroke="#0f1a1f"/>
+<rect x="1270.9733552923256" y="290" width="18" height="12" fill="#bcc2cc" stroke="#0f1a1f"/>
+<rect x="1270.9733552923256" y="309" width="18" height="12" fill="#f5b86b" stroke="#fff" stroke-width="2"/>
+<line x1="1270.9733552923256" x2="1288.9733552923256" y1="358" y2="358" stroke="#ff6b5a" stroke-width="4"/>
+<line x1="1270.9733552923256" x2="1288.9733552923256" y1="376" y2="376" stroke="#ffd24a" stroke-width="4"/>
+<line x1="1270.9733552923256" x2="1288.9733552923256" y1="394" y2="394" stroke="#b46bff" stroke-width="4"/>
+<line x1="1270.9733552923256" x2="1288.9733552923256" y1="412" y2="412" stroke="#4ad6ff" stroke-width="4"/>
+<line x1="1270.9733552923256" x2="1288.9733552923256" y1="430" y2="430" stroke="#5cf08a" stroke-width="4"/>
+<line x1="1270.9733552923256" x2="1288.9733552923256" y1="448" y2="448" stroke="#fff" stroke-width="2" stroke-dasharray="1 4"/>
+<circle cx="1420.9733552923256" cy="635" r="105" fill="none" stroke="#8fa4ad" stroke-width="10"/>
+<path d="M1346.7,709.2 A105,105 0 0 0 1495.2,709.2" stroke="#e39a74" stroke-width="12" fill="none"/>
+<path d="M1495.2,709.2 A105,105 0 0 0 1495.2,560.8" stroke="#efd5ae" stroke-width="12" fill="none"/>
+<path d="M1495.2,560.8 A105,105 0 0 0 1346.7,560.8" stroke="#7fb98c" stroke-width="12" fill="none"/>
+<path d="M1346.7,560.8 A105,105 0 0 0 1346.7,709.2" stroke="#b9c8ee" stroke-width="12" fill="none"/>
+<circle cx="1420.9733552923256" cy="635" r="5" fill="#fff6c8"/><circle cx="1420.9733552923256" cy="635" r="14" fill="none" stroke="#fff6c8" opacity="0.4"/>
+<line x1="1421.0" y1="655.0" x2="1421.0" y2="705.0" stroke="#fff6c8" stroke-dasharray="2 4" opacity="0.5"/>
+<line x1="1441.0" y1="635.0" x2="1491.0" y2="635.0" stroke="#fff6c8" stroke-dasharray="2 4" opacity="0.5"/>
+<line x1="1421.0" y1="615.0" x2="1421.0" y2="565.0" stroke="#fff6c8" stroke-dasharray="2 4" opacity="0.5"/>
+<line x1="1401.0" y1="635.0" x2="1351.0" y2="635.0" stroke="#fff6c8" stroke-dasharray="2 4" opacity="0.5"/>
+<text x="211.4" y="1008.0" class="zs" text-anchor="middle">ENDCAP A PORT · docks · spoke lifts</text>
+<text x="776.9" y="1008.0" class="zs" text-anchor="middle">Water &amp; air life-support plant</text>
+<text x="1059.4" y="1008.0" class="zs" text-anchor="middle">Freight depots</text>
+<text x="211.4" y="138.0" class="zs" text-anchor="middle">ENDCAP B · observatory · spoke lifts</text>
+<text x="493.9" y="138.0" class="zs" text-anchor="middle">Ring sports park</text>
+<text x="776.9" y="138.0" class="zs" text-anchor="middle">Reservoir intakes</text>
+<text x="1059.4" y="138.0" class="zs" text-anchor="middle">Workshops &amp; depots</text>
+<text x="196.4" y="920.0" class="zl" text-anchor="middle">Aurora Fields</text>
+<text x="196.4" y="933.0" class="zs" text-anchor="middle">grain &amp; pulse rows · Greenway farm grows here</text>
+<text x="493.9" y="920.0" class="zl" text-anchor="middle">Hydroponic halls</text>
+<text x="493.9" y="933.0" class="zs" text-anchor="middle">stacked greens · fish ponds</text>
+<text x="733.9" y="920.0" class="zl" text-anchor="middle">Orchards &amp; pasture</text>
+<text x="733.9" y="933.0" class="zs" text-anchor="middle">headwaters of the Stillwater Run</text>
+<text x="1059.4" y="920.0" class="zl" text-anchor="middle">Glasshouse belt</text>
+<text x="1059.4" y="933.0" class="zs" text-anchor="middle">fruit · flowers · seed bank</text>
+<text x="171.4" y="842.0" class="zl" text-anchor="middle">Greenway village growth</text>
+<text x="171.4" y="855.0" class="zs" text-anchor="middle">cottages round the market</text>
+<text x="494.1" y="787.0" class="zl" text-anchor="middle">Larkspur</text>
+<text x="494.1" y="800.0" class="zs" text-anchor="middle">terraced homes · school · corner market</text>
+<text x="733.9" y="787.0" class="zl" text-anchor="middle">Pinewood</text>
+<text x="733.9" y="800.0" class="zs" text-anchor="middle">forest trails · spring ponds</text>
+<text x="1059.6" y="787.0" class="zl" text-anchor="middle">Kestrel Row</text>
+<text x="1059.6" y="800.0" class="zs" text-anchor="middle">rowhouses · school · allotments</text>
+<text x="141.4" y="470.0" class="zl" text-anchor="middle">MIDTOWN</text>
+<text x="141.4" y="483.0" class="zs" text-anchor="middle">the downtown · 6–20 storey blocks</text>
+<text x="171.4" y="670.0" class="zl" text-anchor="middle">offices, shops, homes above</text>
+<text x="171.4" y="683.0" class="zs" text-anchor="middle">markets · cafés · night life</text>
+<text x="493.9" y="495.0" class="zl" text-anchor="middle">Eastside</text>
+<text x="493.9" y="508.0" class="zs" text-anchor="middle">mid-rise apartments · courtyards</text>
+<text x="493.9" y="655.0" class="zl" text-anchor="middle">Eastside Market Hall</text>
+<text x="493.9" y="668.0" class="zs" text-anchor="middle">schools · clinic</text>
+<text x="733.9" y="475.0" class="zl" text-anchor="middle">THE LONG MEADOW</text>
+<text x="733.9" y="488.0" class="zs" text-anchor="middle">central park · lawns · sports fields</text>
+<text x="1059.4" y="490.0" class="zl" text-anchor="middle">Westside</text>
+<text x="1059.4" y="503.0" class="zs" text-anchor="middle">apartments · library · pool</text>
+<text x="1059.4" y="665.0" class="zl" text-anchor="middle">New Dawn General Hospital</text>
+<text x="1059.4" y="678.0" class="zs" text-anchor="middle">+ health campus</text>
+<text x="311.4" y="369.5" class="zl" text-anchor="middle">Meridian infill</text>
+<text x="494.1" y="337.0" class="zl" text-anchor="middle">Makers' Quarter</text>
+<text x="494.1" y="350.0" class="zs" text-anchor="middle">studios · workshops · food hall</text>
+<text x="1059.6" y="337.0" class="zl" text-anchor="middle">Lagrange University</text>
+<text x="1059.6" y="350.0" class="zs" text-anchor="middle">labs · dorms · research park</text>
+<text x="126.4" y="190.0" class="zl" text-anchor="middle">Vesper villas</text>
+<text x="126.4" y="203.0" class="zs" text-anchor="middle">garden homes</text>
+<text x="494.1" y="202.0" class="zl" text-anchor="middle">Vineyards &amp; allotments</text>
+<text x="494.1" y="215.0" class="zs" text-anchor="middle">community gardens</text>
+<text x="776.9" y="202.0" class="zl" text-anchor="middle">Highwood</text>
+<text x="776.9" y="215.0" class="zs" text-anchor="middle">quiet forest · camping</text>
+<text x="1059.6" y="202.0" class="zl" text-anchor="middle">Vesper Terraces</text>
+<text x="1059.6" y="215.0" class="zs" text-anchor="middle">low homes · orchard lanes</text>
+<text x="776.9" y="561.5" class="zs" text-anchor="middle">Meadow Lake</text>
+<text x="806.4" y="785.0" class="zs" transform="rotate(-80 806.4 785.0)">Stillwater Run</text>
+<text x="286.4" y="209.0" class="zs" text-anchor="middle">Stadium</text>
+<text x="225.1" y="778.5" class="bl" text-anchor="middle">GREENWAY COMMONS</text>
+<text x="225.1" y="791.5" class="zs" text-anchor="middle">market · village · farm · glasshouses</text>
+<text x="216.4" y="310.0" class="bl" text-anchor="middle">MERIDIAN CIVIC</text>
+<text x="216.4" y="323.0" class="zs" text-anchor="middle">tower · library · Skywalk · plaza</text>
+<text x="776.9" y="286.0" class="bl" text-anchor="middle">STILLWATER RESERVE</text>
+<text x="776.9" y="299.0" class="zs" text-anchor="middle">basin · woodland · Lens</text>
+<text x="827.4" y="312.0" class="zs" >Lens</text>
+<text x="221.4" y="562.0" class="st" >Central Station</text>
+<text x="221.4" y="392.0" class="st" >Meridian South</text>
+<text x="221.4" y="813.0" class="st" >Greenway Market</text>
+<text x="706.9" y="392.0" class="st" >Stillwater</text>
+<text x="221.4" y="974.0" class="st" >Port</text>
+<text x="221.4" y="174.0" class="st" >Endcap B</text>
+<text x="211.4" y="94.0" class="sec" text-anchor="middle">CORE</text>
+<text x="211.4" y="109.0" class="zs2" text-anchor="middle">θ 0°</text>
+<text x="494.1" y="94.0" class="sec" text-anchor="middle">EASTSIDE</text>
+<text x="494.1" y="109.0" class="zs2" text-anchor="middle">θ 90°</text>
+<text x="776.9" y="94.0" class="sec" text-anchor="middle">GREEN WALL</text>
+<text x="776.9" y="109.0" class="zs2" text-anchor="middle">θ 180° · opposite the core</text>
+<text x="1059.6" y="94.0" class="sec" text-anchor="middle">WESTSIDE</text>
+<text x="1059.6" y="109.0" class="zs2" text-anchor="middle">θ 270°</text>
+<text x="62.0" y="139.0" class="band" text-anchor="end">Endcap B apron</text>
+<text x="62.0" y="209.0" class="band" text-anchor="end">Vesper Terraces</text>
+<text x="62.0" y="344.0" class="band" text-anchor="end">Meridian band</text>
+<text x="62.0" y="574.0" class="band" text-anchor="end">Central band</text>
+<text x="62.0" y="794.0" class="band" text-anchor="end">Garden band</text>
+<text x="62.0" y="929.0" class="band" text-anchor="end">Aurora Fields</text>
+<text x="62.0" y="1009.0" class="band" text-anchor="end">Endcap A apron</text>
+<text x="1207.0" y="1024.0" class="tick" >-900 m</text>
+<text x="1207.0" y="874.0" class="tick" >-600 m</text>
+<text x="1207.0" y="724.0" class="tick" >-300 m</text>
+<text x="1207.0" y="574.0" class="tick" >0 m</text>
+<text x="1207.0" y="424.0" class="tick" >+300 m</text>
+<text x="1207.0" y="274.0" class="tick" >+600 m</text>
+<text x="1207.0" y="124.0" class="tick" >+900 m</text>
+<text x="70.0" y="1042.0" class="foot" >Unrolled living surface: the left and right edges meet (θ −45°). Circumference 2,262 m · length 1,800 m · solid outline = built today, dashed = proposed.</text>
+<text x="70.0" y="42.0" class="title" >NEW DAWN — LAND-USE MASTER PLAN</text>
+<text x="70.0" y="66.0" class="subtitle" >Four valleys round the cylinder, seven bands along it: docks at the endcaps, farms at one end, neighbourhoods between, and one continuous green wall overhead.</text>
+<text x="1271.0" y="120.0" class="sec" >LEGEND</text>
+<text x="1297.0" y="148.0" class="lg" >Downtown / mixed use</text>
+<text x="1297.0" y="167.0" class="lg" >Residential neighbourhoods</text>
+<text x="1297.0" y="186.0" class="lg" >Makers &amp; light industry</text>
+<text x="1297.0" y="205.0" class="lg" >University &amp; research</text>
+<text x="1297.0" y="224.0" class="lg" >Parks &amp; sports</text>
+<text x="1297.0" y="243.0" class="lg" >Forest &amp; reserve</text>
+<text x="1297.0" y="262.0" class="lg" >Farms &amp; gardens</text>
+<text x="1297.0" y="281.0" class="lg" >Water</text>
+<text x="1297.0" y="300.0" class="lg" >Endcap infrastructure</text>
+<text x="1297.0" y="319.0" class="lg" >Built today</text>
+<text x="1271.0" y="336.0" class="sec" >TRANSIT</text>
+<text x="1297.0" y="362.0" class="lg" >Line 01 · axial spine (extend to both ends)</text>
+<text x="1297.0" y="380.0" class="lg" >Line 02 · Stillwater ring (close the loop)</text>
+<text x="1297.0" y="398.0" class="lg" >Line 03 · Central ring at y 0</text>
+<text x="1297.0" y="416.0" class="lg" >Line 04 · Garden ring at y −450</text>
+<text x="1297.0" y="434.0" class="lg" >Line 05 · Green Wall axial</text>
+<text x="1297.0" y="452.0" class="lg" >Walk &amp; bike greenways</text>
+<text x="1271.0" y="470.0" class="zs2" >Thick = runs today · dashed = proposed</text>
+<text x="1271.0" y="500.0" class="sec" >LOOKING DOWN THE AXIS</text>
+<text x="1421.0" y="615.0" class="zs2" text-anchor="middle">Sunline</text>
+<text x="1421.0" y="768.0" class="lg" text-anchor="middle">Core</text>
+<text x="1542.0" y="639.0" class="lg" >East</text>
+<text x="1421.0" y="514.0" class="lg" text-anchor="middle">Green Wall</text>
+<text x="1300.0" y="639.0" class="lg" text-anchor="end">West</text>
+<text x="1421.0" y="675.0" class="zs2" text-anchor="middle">720 m across</text>
+<text x="1271.0" y="798.0" class="sec" >WHY THIS LAYOUT</text>
+<text x="1271.0" y="816.0" class="lg" >Midtown fills the gap on Line 01 between</text>
+<text x="1271.0" y="831.0" class="lg" >Greenway and Meridian, so the city grows</text>
+<text x="1271.0" y="846.0" class="lg" >along the spine it already has.</text>
+<text x="1271.0" y="861.0" class="lg" ></text>
+<text x="1271.0" y="876.0" class="lg" >Look up from any core street and the</text>
+<text x="1271.0" y="891.0" class="lg" >Green Wall is overhead: park, not more</text>
+<text x="1271.0" y="906.0" class="lg" >buildings.</text>
+<text x="1271.0" y="921.0" class="lg" ></text>
+<text x="1271.0" y="936.0" class="lg" >Each valley gets homes, a school, a market</text>
+<text x="1271.0" y="951.0" class="lg" >and a tram stop within a 5-minute walk.</text>
+<text x="1271.0" y="966.0" class="lg" ></text>
+<text x="1271.0" y="981.0" class="lg" >Farms take one end; docks and plant</text>
+<text x="1271.0" y="996.0" class="lg" >stay at the endcaps.</text></g></svg>

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import "./style.css";
 import { RADIUS, LENGTH, GRAVITY, VIEW_DISTANCE, gravityAtHeight } from "./habitat.js";
+import { createDayClock, formatHour, phaseLabel } from "./day-clock.js";
 import { createWorld } from "./world.js";
 import { createPlayer } from "./player.js";
 import { DISTRICT_NAME, inDistrict } from "./district-layout.js";
@@ -87,6 +88,12 @@ try {
     teleportReservoirBtn: $("teleport-reservoir"),
     newGameBtn: $("new-game"),
     soundBtn: $("sound"),
+    clockChip: $("clock-chip"),
+    clockTime: $("clock-time"),
+    clockPhase: $("clock-phase"),
+    clockSlider: $("clock-slider"),
+    clockSliderValue: $("clock-slider-value"),
+    clockRunningBtn: $("clock-running"),
     loading: $("loading"),
     crosshair: $("crosshair"),
     droneHud: $("drone-hud"),
@@ -165,7 +172,13 @@ try {
   scene.add(camera);
   const saveStore = createSaveStore();
   const saved = saveStore.load(LANDMARKS.map((stop) => stop.id));
-  const world = createWorld(scene, camera, saved);
+  const DEFAULT_CLOCK_RATE = 1 / 60;
+  const dayClock = createDayClock({
+    hour: 10,
+    hoursPerSecond: DEFAULT_CLOCK_RATE,
+  });
+  let clockRunning = true;
+  const world = createWorld(scene, camera, saved, { clock: dayClock });
   const drone = createSurveyDrone(droneCamera, world.obstacles);
   const droneState = {};
   let flyingDrone = false;
@@ -352,6 +365,30 @@ try {
     setText(ui.toast, message);
     setHidden(ui.toast, false);
     toastUntil = elapsed + duration;
+  }
+
+  function updateClockUI(syncSlider = false) {
+    const hour = dayClock.hour;
+    const timeText = formatHour(hour);
+    const phase = phaseLabel(hour);
+    const phaseText = phase[0] + phase.slice(1).toLowerCase();
+    setText(ui.clockTime, timeText);
+    setText(ui.clockPhase, clockRunning ? phase : `${phase} · PAUSED`);
+    setData(ui.clockChip, "phase", phase.toLowerCase());
+    setData(ui.clockChip, "running", clockRunning);
+    setText(ui.clockSliderValue, `${timeText} · ${phase}`);
+    setText(
+      ui.clockRunningBtn,
+      clockRunning ? "CLOCK RUNNING" : "CLOCK PAUSED",
+    );
+    setAttr(ui.clockRunningBtn, "aria-pressed", clockRunning);
+    if (ui.clockSlider) {
+      setAttr(ui.clockSlider, "aria-valuetext", `${timeText}, ${phaseText}`);
+      if (syncSlider) {
+        const snapped = String(Math.round(hour * 4) / 4);
+        if (ui.clockSlider.value !== snapped) ui.clockSlider.value = snapped;
+      }
+    }
   }
 
   function updateSoundControl() {
@@ -585,6 +622,7 @@ try {
     setHidden(ui.pausePanel, !showPanel);
     setHidden(ui.pauseBtn, true);
     setHidden(ui.crosshair, true);
+    updateClockUI(true);
     if (document.pointerLockElement === renderer.domElement)
       document.exitPointerLock();
     if (showPanel) ui.resumeBtn.focus();
@@ -686,6 +724,7 @@ try {
       setHidden(ui.compactPhysics, false);
       setHidden(ui.job, false);
       setHidden(ui.jobScrollHint, false);
+      updateClockUI(false);
       updateHUD();
       hudTime = 0;
       clock.getDelta();
@@ -1129,6 +1168,19 @@ try {
   ui.pauseBtn.addEventListener("click", pause);
   ui.mapBtn.addEventListener("click", toggleMap);
   ui.soundBtn.addEventListener("click", toggleSound);
+  ui.clockSlider.addEventListener("input", () => {
+    if (fatalError) return;
+    dayClock.setHour(Number(ui.clockSlider.value));
+    world.update(0, elapsed, player.getState(playerState));
+    updateClockUI(false);
+    if (!playing) renderScene();
+  });
+  ui.clockRunningBtn.addEventListener("click", () => {
+    if (fatalError) return;
+    clockRunning = !clockRunning;
+    dayClock.setRate(clockRunning ? DEFAULT_CLOCK_RATE : 0);
+    updateClockUI(false);
+  });
   ui.droneReturn.addEventListener("click", () => exitDrone());
   ui.opticsReturn.addEventListener("click", () => exitOptics());
   for (const entry of opticButtons) {
@@ -1570,6 +1622,7 @@ try {
         if (flyingDrone) updateDroneHUD();
         else if (!usingOptics) updateHUD();
         if ((flyingDrone || usingOptics) && elapsed >= toastUntil) setHidden(ui.toast, true);
+        updateClockUI(false);
         updateSoundControl();
         hudTime = 0;
       }
@@ -1584,6 +1637,7 @@ try {
   player.update(0);
   player.getState(playerState);
   updateSoundControl();
+  updateClockUI(true);
   updateHUD();
   updateSaveStatus();
   world.update(0, elapsed, playerState);

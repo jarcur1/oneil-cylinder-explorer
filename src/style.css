@@ -123,6 +123,91 @@ canvas {
   margin-left: 0;
   white-space: nowrap;
 }
+.clock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #ffffff2b;
+  background: #14283080;
+  color: #e3eae2;
+  font-size: 9px;
+  padding: 11px 12px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.clock-time {
+  font-weight: 600;
+  color: #f0f4e8;
+}
+.clock-phase {
+  color: #d5f58e;
+}
+.clock-chip[data-phase="dawn"] .clock-phase,
+.clock-chip[data-phase="dusk"] .clock-phase {
+  color: #f3c485;
+}
+.clock-chip[data-phase="night"] .clock-phase {
+  color: #8cb9eb;
+}
+.clock-chip[data-running="false"] {
+  border-color: #e6c78c60;
+}
+.clock-controls {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  max-width: 340px;
+  background: #10232bd9;
+  border: 1px solid #ffffff24;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.clock-control-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.clock-control-head .eyebrow {
+  margin: 0;
+  color: #d5f58e;
+}
+.clock-slider-value {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #f0f4e8;
+  font-variant-numeric: tabular-nums;
+}
+.clock-slider {
+  width: 100%;
+  margin: 0;
+  accent-color: #d5f58e;
+  cursor: pointer;
+}
+.clock-control-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: #9cb2ab;
+  font-variant-numeric: tabular-nums;
+}
+.clock-toggle-btn {
+  align-self: flex-start;
+  padding: 8px 12px;
+}
+.clock-toggle-btn[aria-pressed="true"] {
+  color: #d5f58e;
+  border-color: #d5f58e60;
+}
+.clock-toggle-btn[aria-pressed="false"] {
+  color: #e6c78c;
+  border-color: #e6c78c60;
+}
 .glass-button[aria-pressed="true"] {
   color: #e6c78c;
   border-color: #e6c78c60;
@@ -839,6 +924,20 @@ footer {
   line-height: 1.4;
   color: #a9bdb5;
 }
+@media (max-width: 1080px) {
+  .clock-chip {
+    position: absolute;
+    left: 38px;
+    top: 78px;
+    padding: 4px 8px;
+    border-radius: 3px;
+    border: 0;
+    background: #10232bcc;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    backdrop-filter: none;
+  }
+}
 @media (max-width: 750px) {
   .topbar {
     padding: 20px;
@@ -865,6 +964,18 @@ footer {
     font-size: 9px;
     letter-spacing: 0.08em;
     pointer-events: none;
+  }
+  .clock-chip {
+    position: absolute;
+    left: 20px;
+    top: 69px;
+    padding: 4px 8px;
+    border-radius: 3px;
+    border: 0;
+    background: #10232bcc;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    backdrop-filter: none;
   }
   .glass-button {
     margin-left: auto;
@@ -945,6 +1056,10 @@ footer {
   }
   .compact-physics {
     right: 14px;
+    top: 58px;
+  }
+  .clock-chip {
+    left: 14px;
     top: 58px;
   }
   .top-controls {
@@ -1069,6 +1184,11 @@ footer {
   .primary-button {
     margin: 16px 0;
     padding: 13px 20px;
+  }
+  .clock-controls {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    gap: 6px;
   }
   .intro-copy {
     font-size: 12px;
