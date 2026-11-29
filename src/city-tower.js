@@ -6,7 +6,10 @@ import {
   createFacadeMaterial,
 } from "./civic-primitives.js";
 import { addSurfaceSign, surfacePos } from "./surface.js";
+import { attachFacadeNightGlow, tagNightSign } from "./atmosphere.js";
 import { TOWER } from "./city-layout.js";
+
+const addLitSurfaceSign = (...args) => tagNightSign(addSurfaceSign(...args));
 
 /**
  * Hollow tower lobby, 42 m Skyroom, and 9 m public skywalk.
@@ -34,7 +37,14 @@ export function createCityTower(parent) {
   // =========================================================================
   // SHARED MATERIALS (Ultra-low draw call budget, authored civic palette)
   // =========================================================================
-  const facadeMat = createFacadeMaterial("#334148", "#8ed5e3", 12, 18, "tower");
+  const facadeMat = attachFacadeNightGlow(
+    createFacadeMaterial("#334148", "#8ed5e3", 12, 18, "tower"),
+    12,
+    18,
+    "tower",
+    907,
+    1.55,
+  );
 
   const stoneWallMat = new THREE.MeshStandardMaterial({
     color: 0x48565e,
@@ -74,18 +84,28 @@ export function createCityTower(parent) {
 
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x94d6e4,
+    emissive: 0xaadce8,
+    emissiveIntensity: 0,
     roughness: 0.1,
     metalness: 0.85,
     transparent: true,
     opacity: 0.32,
     depthWrite: false,
   });
+  glassMat.userData.nightGlow = {
+    baseEmissiveIntensity: 0,
+    nightEmissiveIntensity: 0.25,
+  };
 
   const liftGlowMat = new THREE.MeshStandardMaterial({
     color: 0xf5ead0,
     emissive: 0x6e5828,
     roughness: 0.3,
   });
+  liftGlowMat.userData.nightGlow = {
+    baseEmissiveIntensity: 1.0,
+    nightEmissiveIntensity: 2.2,
+  };
 
   const gateBrassMat = new THREE.MeshStandardMaterial({
     color: 0xefc382,
@@ -162,7 +182,7 @@ export function createCityTower(parent) {
   addCivicSolid(lobbyGroup, metalFrameMat, obstacles, 48.0, 21.3, 7.6, 1.6, 0.3, 4.2);
 
   // Entrance sign over doorway
-  addSurfaceSign(
+  addLitSurfaceSign(
     lobbyGroup,
     "MERIDIAN CIVIC TOWER\nMAIN LOBBY & SKYROOM ACCESS",
     48.0,
@@ -199,7 +219,7 @@ export function createCityTower(parent) {
   addCivicBlock(lobbyGroup, liftGlowMat, 48.0, 35.0, 2.4, 2.4, 0.02, 0.04);
 
   // Visible control sign facing approaching visitors from the south
-  addSurfaceSign(
+  addLitSurfaceSign(
     lobbyGroup,
     "EXPRESS LIFT\n[E] TO SKYROOM · 42m",
     48.0,
@@ -394,7 +414,7 @@ export function createCityTower(parent) {
   addCivicBlock(skyroomGroup, liftGlowMat, 48.0, 35.0, 2.4, 2.4, 0.02, skyroomFloor + 0.02);
 
   // Return lift sign
-  addSurfaceSign(
+  addLitSurfaceSign(
     skyroomGroup,
     "EXPRESS LIFT\n[E] TO LOBBY · 0m",
     48.0,
@@ -424,7 +444,7 @@ export function createCityTower(parent) {
 
   // Southwest Vista Information Console
   addCivicSolid(skyroomGroup, metalFrameMat, obstacles, 40.0, 24.2, 1.8, 0.6, 0.9, skyroomFloor);
-  addSurfaceSign(
+  addLitSurfaceSign(
     skyroomGroup,
     "GREENWAY VISTA\nFARMS & HABITAT PLAZA",
     40.0,
@@ -435,7 +455,7 @@ export function createCityTower(parent) {
 
   // Southeast Vista Information Console
   addCivicSolid(skyroomGroup, metalFrameMat, obstacles, 56.0, 24.2, 1.8, 0.6, 0.9, skyroomFloor);
-  addSurfaceSign(
+  addLitSurfaceSign(
     skyroomGroup,
     "MERIDIAN SKYROOM\n42m OBSERVATION DECK",
     56.0,
@@ -526,7 +546,7 @@ export function createCityTower(parent) {
   // -------------------------------------------------------------------------
   // West end viewing terrace rail (s = -30.9, y = 65, depth 5)
   addCivicSolid(skywalkGroup, railingMat, obstacles, -30.9, 65.0, 0.2, 5.0, 1.1, 9.0);
-  addSurfaceSign(
+  addLitSurfaceSign(
     skywalkGroup,
     "VIEWING TERRACE\nPROMENADE OVERLOOK",
     -30.7,
@@ -549,7 +569,7 @@ export function createCityTower(parent) {
 
   // Branch north end viewing rail (y = 79.9, width 5)
   addCivicSolid(skywalkGroup, railingMat, obstacles, 48.0, 79.9, 5.0, 0.2, 1.1, 9.0);
-  addSurfaceSign(
+  addLitSurfaceSign(
     skywalkGroup,
     "MERIDIAN SKYWALK\nNORTH TERRACE VIEW",
     48.0,
@@ -560,7 +580,7 @@ export function createCityTower(parent) {
 
   // Branch south end viewing rail (y = 50.1, width 5)
   addCivicSolid(skywalkGroup, railingMat, obstacles, 48.0, 50.1, 5.0, 0.2, 1.1, 9.0);
-  addSurfaceSign(
+  addLitSurfaceSign(
     skywalkGroup,
     "MERIDIAN SKYWALK\nSOUTH TOWER VIEW",
     48.0,
@@ -600,7 +620,7 @@ export function createCityTower(parent) {
   addCivicBlock(skywalkGroup, liftGlowMat, 18.0, 65.0, 2.0, 2.0, 0.02, 9.02);
 
   // Visible control indicators / signs at ground and deck levels
-  addSurfaceSign(
+  addLitSurfaceSign(
     skywalkGroup,
     "STREET LIFT\n[E] TO SKYWALK · 9m",
     18.0,
@@ -608,7 +628,7 @@ export function createCityTower(parent) {
     2.4,
     1.8,
   );
-  addSurfaceSign(
+  addLitSurfaceSign(
     skywalkGroup,
     "STREET LIFT\n[E] TO STREET · 0m",
     18.0,

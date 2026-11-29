@@ -1,8 +1,139 @@
 import * as THREE from "three";
-import { RADIUS, LENGTH, GREENWAY_PLACEMENT } from "./habitat.js";
+import {
+  RADIUS,
+  LENGTH,
+  GREENWAY_PLACEMENT,
+  MERIDIAN_PLACEMENT,
+} from "./habitat.js";
 import { surfacePos } from "./surface.js";
 import { inDistrict } from "./district-layout.js";
 import { inCity } from "./city-layout.js";
+
+const NIGHT_WINDOW_PALETTES = Object.freeze({
+  residential: ["#ffd68a", "#ffbe5e", "#f7b579", "#ffebc0"],
+  library: ["#ffe1a2", "#ffd07c", "#ffebc6", "#f4c274"],
+  tower: ["#ffe4ae", "#ffd282", "#fff0cf", "#cde7ec"],
+  transit: ["#ffe3a8", "#ffd078", "#d4eaee", "#ffefc8"],
+  exchange: ["#ffdc9a", "#ffc76c", "#d0e6ea", "#ffe9be"],
+  workshop: ["#ffbe58", "#ffd480", "#c8e2e6", "#f5a64a"],
+});
+
+/**
+ * Generates a deterministic night-window emissive map aligned with
+ * createFacadeMaterial's window atlas. Starts at emissiveIntensity = 0 so
+ * noon rendering and static shadow-casting eligibility remain unchanged.
+ */
+export function attachFacadeNightGlow(
+  material,
+  columns,
+  rows,
+  style = "residential",
+  seed = 1,
+  nightIntensity = 1.35,
+) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, 512, 512);
+
+  const cellW = 512 / columns;
+  const cellH = 512 / rows;
+  const residential = style === "residential";
+  const tower = style === "tower";
+  const workshop = style === "workshop";
+  const library = style === "library";
+  const broadGlazing = tower || workshop || style === "transit";
+  const palette =
+    NIGHT_WINDOW_PALETTES[style] || NIGHT_WINDOW_PALETTES.residential;
+  const litThreshold = tower
+    ? 70
+    : library
+      ? 72
+      : residential
+        ? 62
+        : style === "transit"
+          ? 64
+          : 54;
+
+  for (let row = 0; row < rows; row++) {
+    const y = row * cellH;
+    for (let col = 0; col < columns; col++) {
+      const x = col * cellW;
+      const civicHash =
+        ((row + 1) * 73 + (col + 1) * 137 + row * col * 19) % 101;
+      const litHash =
+        ((row + 3) * 59 + (col + 5) * 97 + seed * 31 + row * col * 13) % 100;
+      const occupied = civicHash < (residential ? 23 : library ? 15 : 9);
+      if (!occupied && litHash >= litThreshold) continue;
+
+      const wx = x + cellW * (broadGlazing ? 0.12 : 0.19);
+      const wy = y + cellH * (library ? 0.13 : 0.17);
+      const ww = cellW * (broadGlazing ? 0.76 : 0.62);
+      const wh = cellH * (library ? 0.67 : 0.59);
+
+      const color = palette[(litHash + row + col + seed) % palette.length];
+      const brightness = occupied
+        ? 0.96
+        : 0.48 + ((litHash * 17 + seed * 7) % 53) / 100;
+
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, brightness);
+      ctx.fillStyle = color;
+      ctx.fillRect(wx + 1, wy + 1, ww - 2, wh - 2);
+
+      // Soft warm interior falloff near the top head frame
+      ctx.fillStyle = "rgba(0,0,0,0.22)";
+      ctx.fillRect(wx + 1, wy + 1, ww - 2, Math.max(2, wh * 0.16));
+
+      if (residential && civicHash % 3 === 0) {
+        const blindHeight = wh * (0.24 + (civicHash % 5) * 0.1);
+        ctx.fillStyle = "rgba(0,0,0,0.58)";
+        ctx.fillRect(wx + 1, wy + 1, ww - 2, blindHeight);
+      } else if (residential && civicHash % 3 === 1) {
+        const curtainWidth = ww * (0.14 + (civicHash % 4) * 0.035);
+        ctx.fillStyle = "rgba(0,0,0,0.52)";
+        ctx.fillRect(wx + 1, wy + 1, curtainWidth, wh - 2);
+        ctx.fillRect(wx + ww - curtainWidth - 1, wy + 1, curtainWidth, wh - 2);
+      }
+      ctx.restore();
+
+      // Keep mullions dark and crisp over lit panes
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(wx + ww * 0.49, wy, Math.max(1, ww * 0.045), wh);
+      if (workshop || style === "transit") {
+        ctx.fillRect(wx, wy + wh * 0.46, ww, Math.max(1, wh * 0.045));
+      }
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+
+  material.emissive.setHex(0xffffff);
+  material.emissiveMap = texture;
+  material.emissiveIntensity = 0;
+  material.userData.nightGlow = {
+    baseEmissiveIntensity: 0,
+    nightEmissiveIntensity: nightIntensity,
+  };
+  return material;
+}
+
+/**
+ * Tags an existing MeshBasicMaterial sign so it gains a subtle warm backlit
+ * tint at night while remaining exact 0xffffff at noon.
+ */
+export function tagNightSign(mesh) {
+  if (mesh?.material) {
+    mesh.material.userData.nightGlow = {
+      baseColor: 0xffffff,
+      nightColor: 0xfff3d8,
+    };
+  }
+  return mesh;
+}
 
 /**
  * Creates a procedural box-falloff alpha texture for building contact footprints.
@@ -248,6 +379,34 @@ export function applyAtmosphere(scene, district, terrain, obstacles) {
   );
   lightBakery.castShadow = false;
   scene.add(lightBakery);
+
+  // Two night-only Meridian plaza/promenade lights (intensity 0 at noon; no shadows).
+  const lightMeridianPlaza = new THREE.PointLight(0xffd28e, 0, 22.0, 2);
+  lightMeridianPlaza.name = "point_meridian_plaza";
+  lightMeridianPlaza.position.copy(
+    surfacePos(12 / RADIUS, MERIDIAN_PLACEMENT.toWorldY(-5), 4.5),
+  );
+  lightMeridianPlaza.castShadow = false;
+  scene.add(lightMeridianPlaza);
+
+  const lightMeridianPromenade = new THREE.PointLight(0xffd28e, 0, 20.0, 2);
+  lightMeridianPromenade.name = "point_meridian_promenade";
+  lightMeridianPromenade.position.copy(
+    surfacePos(0 / RADIUS, MERIDIAN_PLACEMENT.toWorldY(-48), 4.2),
+  );
+  lightMeridianPromenade.castShadow = false;
+  scene.add(lightMeridianPromenade);
+
+  const greenwayAccentLights = [
+    { light: lightGreenhouseSouth, baseIntensity: lightGreenhouseSouth.intensity },
+    { light: lightGreenhouseNorth, baseIntensity: lightGreenhouseNorth.intensity },
+    { light: lightSquare, baseIntensity: lightSquare.intensity },
+    { light: lightBakery, baseIntensity: lightBakery.intensity },
+  ];
+  const stillwaterSpot = scene.getObjectByName("stillwater_sunline_light");
+  const baseSpotIntensity = stillwaterSpot ? stillwaterSpot.intensity : 0;
+  const baseSpotColor = stillwaterSpot ? stillwaterSpot.color.clone() : null;
+  const scratchSpotColor = new THREE.Color();
   // 6. Contact Shading Footprint Textures & Materials
   const buildingFootprintTexture = createBuildingFootprintTexture();
   const buildingFootprintMat = new THREE.MeshBasicMaterial({
@@ -368,4 +527,44 @@ export function applyAtmosphere(scene, district, terrain, obstacles) {
     child.castShadow = true;
     child.receiveShadow = true;
   });
+
+  // Updates scene lighting in place without moving directional sunlight or rebaking shadows.
+  function applyLighting(lighting) {
+    if (!lighting) return;
+    scene.fog.color.setHex(lighting.fog);
+    scene.background.setHex(lighting.background);
+
+    sunLight.color.setHex(lighting.sun.color);
+    sunLight.intensity = lighting.sun.intensity;
+
+    hemiLight.color.setHex(lighting.hemisphere.sky);
+    hemiLight.groundColor.setHex(lighting.hemisphere.ground);
+    hemiLight.intensity = lighting.hemisphere.intensity;
+
+    ambientLight.color.setHex(lighting.ambient.color);
+    ambientLight.intensity = lighting.ambient.intensity;
+
+    const nightGlow = lighting.nightGlow ?? 0;
+    lightMeridianPlaza.intensity = 16 * nightGlow;
+    lightMeridianPromenade.intensity = 14 * nightGlow;
+
+    for (let i = 0; i < greenwayAccentLights.length; i++) {
+      const entry = greenwayAccentLights[i];
+      entry.light.intensity = entry.baseIntensity * (1 + 0.35 * nightGlow);
+    }
+
+    if (stillwaterSpot && baseSpotColor) {
+      if (lighting.daylight >= 1) {
+        stillwaterSpot.intensity = baseSpotIntensity;
+        stillwaterSpot.color.copy(baseSpotColor);
+      } else {
+        stillwaterSpot.intensity =
+          baseSpotIntensity * (0.12 + 0.88 * lighting.daylight);
+        scratchSpotColor.setHex(lighting.sun.color);
+        stillwaterSpot.color.copy(baseSpotColor).lerp(scratchSpotColor, nightGlow);
+      }
+    }
+  }
+
+  return { applyLighting };
 }

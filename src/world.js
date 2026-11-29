@@ -11,8 +11,10 @@ import { createVillage } from "./village.js";
 import { createFarm } from "./farm.js";
 import { inDistrict } from "./district-layout.js";
 import { createResidents } from "./residents.js";
+import { createCrowd } from "./crowd.js";
 import { createDelivery } from "./delivery.js";
 import { applyAtmosphere } from "./atmosphere.js";
+import { createDayClock, lightingAt } from "./day-clock.js";
 import { createDistrictLighting } from "./district-lighting.js";
 import { createCityStreets } from "./city-streets.js";
 import { createCityTower } from "./city-tower.js";
@@ -58,7 +60,13 @@ function copyTranslatedObstacles(localObstacles, placement) {
   }));
 }
 
-export function createWorld(scene, camera, saved = {}) {
+export function createWorld(scene, camera, saved = {}, options = {}) {
+  const clock =
+    options?.clock ??
+    createDayClock({
+      hour: options?.hour ?? 12,
+      hoursPerSecond: options?.hoursPerSecond ?? 0,
+    });
   // World root group
   const worldGroup = new THREE.Group();
   worldGroup.name = "oneil_world";
@@ -870,6 +878,7 @@ export function createWorld(scene, camera, saved = {}) {
   const tram = createTram(districtGroup);
   const stillwaterTram = createTram(districtGroup, STILLWATER_TRAM_LINE);
   const residents = createResidents(districtGroup, stillwaterTram);
+  const crowd = createCrowd(districtGroup, { initialHour: clock.hour });
   const trams = Object.freeze([tram, stillwaterTram]);
   const reservoir = createReservoir(districtGroup);
   const stillwaterCare = createStillwaterCare(districtGroup);
@@ -898,17 +907,94 @@ export function createWorld(scene, camera, saved = {}) {
       height: 0.6,
     },
   );
-  applyAtmosphere(scene, districtGroup, terrainMesh, obstacles);
+  const atmosphere = applyAtmosphere(scene, districtGroup, terrainMesh, obstacles);
   const districtLighting = createDistrictLighting(
     scene,
     sunline.getDistrictStatus().online,
   );
 
+  const nightGlowMaterials = [];
+  const seenNightMats = new Set();
+  scene.traverse((node) => {
+    if (!node.isMesh || !node.material) return;
+    const matList = Array.isArray(node.material)
+      ? node.material
+      : [node.material];
+    for (const mat of matList) {
+      if (!mat || seenNightMats.has(mat) || !mat.userData?.nightGlow) continue;
+      seenNightMats.add(mat);
+      const spec = mat.userData.nightGlow;
+      nightGlowMaterials.push({
+        material: mat,
+        spec,
+        baseEmissive:
+          spec.baseEmissive !== undefined
+            ? new THREE.Color(spec.baseEmissive)
+            : null,
+        nightEmissive:
+          spec.nightEmissive !== undefined
+            ? new THREE.Color(spec.nightEmissive)
+            : null,
+        baseColor:
+          spec.baseColor !== undefined ? new THREE.Color(spec.baseColor) : null,
+        nightColor:
+          spec.nightColor !== undefined
+            ? new THREE.Color(spec.nightColor)
+            : null,
+      });
+    }
+  });
+
+  const lightingBuffer = {};
+  let lastLightingHour = NaN;
+  let lastLightingPlateau = null;
+  function applyTimeLighting(force = false) {
+    const hour = clock.hour;
+    if (!force && hour === lastLightingHour) return;
+    lastLightingHour = hour;
+    const lighting = lightingAt(hour, lightingBuffer);
+    const plateau =
+      lighting.daylight === 1
+        ? "day"
+        : lighting.daylight === 0
+          ? "night"
+          : null;
+    if (!force && plateau !== null && plateau === lastLightingPlateau) return;
+    lastLightingPlateau = plateau;
+    atmosphere.applyLighting(lighting);
+    sunline.setLighting(lighting);
+    const glow = lighting.nightGlow;
+    for (let i = 0; i < nightGlowMaterials.length; i++) {
+      const entry = nightGlowMaterials[i];
+      const { material, spec } = entry;
+      if (
+        spec.baseEmissiveIntensity !== undefined &&
+        spec.nightEmissiveIntensity !== undefined
+      ) {
+        material.emissiveIntensity =
+          spec.baseEmissiveIntensity +
+          (spec.nightEmissiveIntensity - spec.baseEmissiveIntensity) * glow;
+      }
+      if (entry.baseEmissive && entry.nightEmissive && material.emissive) {
+        material.emissive
+          .copy(entry.baseEmissive)
+          .lerp(entry.nightEmissive, glow);
+      }
+      if (entry.baseColor && entry.nightColor && material.color) {
+        material.color.copy(entry.baseColor).lerp(entry.nightColor, glow);
+      }
+    }
+  }
+  applyTimeLighting(true);
+
   // Return API
   function update(dt, elapsed, playerState) {
+    clock.update(dt);
+    applyTimeLighting();
     farm.update(dt, elapsed);
     cityStreets.update(dt);
     residents.update(dt, elapsed);
+    crowd.update(dt, clock.hour, playerState);
     delivery.update(dt, elapsed);
     maintenance.update(dt, elapsed);
     service.update(dt, elapsed);
@@ -941,10 +1027,12 @@ export function createWorld(scene, camera, saved = {}) {
     groundHeight: SERVICE_FLOOR,
     obstacles,
     stops: LANDMARKS,
+    clock,
     delivery,
     maintenance,
     sunline,
     residents,
+    crowd,
     tram,
     stillwaterTram,
     trams,

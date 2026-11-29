@@ -76,6 +76,12 @@ export function createDistrictLighting(worldRoot, initialOnline) {
     if (cloned) return cloned;
 
     cloned = sourceMat.clone();
+    if (sourceMat.userData?.nightGlow) {
+      cloned.userData = {
+        ...cloned.userData,
+        nightGlow: { ...sourceMat.userData.nightGlow },
+      };
+    }
     const prevOnBeforeCompile =
       sourceMat.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile
         ? sourceMat.onBeforeCompile
@@ -156,5 +162,9 @@ export function createDistrictLighting(worldRoot, initialOnline) {
         : Math.max(target, current - step);
   }
 
-  return { update };
+  function getEmergencyFactor() {
+    return emergencyUniform.value;
+  }
+
+  return { update, getEmergencyFactor };
 }

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RADIUS } from "./habitat.js";
 import { addCivicBlock, addCivicSolid, createFacadeMaterial } from "./civic-primitives.js";
+import { attachFacadeNightGlow, tagNightSign } from "./atmosphere.js";
 import { createLibrary } from "./library.js";
 import { LIBRARY_LAYOUT } from "./library-layout.js";
 import { addMeridianPlaza } from "./meridian-plaza.js";
@@ -12,6 +13,8 @@ import {
   addOrientedPanel,
   surfacePos,
 } from "./surface.js";
+
+const addLitSurfaceSign = (...args) => tagNightSign(addSurfaceSign(...args));
 
 // Flush architectural displays are painted once, then lit with the building.
 // Shared within each frontage type; these are not doors or playable interiors.
@@ -84,8 +87,11 @@ function createStreetDisplayMaterial(style) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-  return new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshStandardMaterial({
     map: texture,
+    emissive: 0xfff1d2,
+    emissiveMap: texture,
+    emissiveIntensity: 0,
     roughness: 0.64,
     metalness: 0.14,
     // Panels sit exactly on the radial side wall, within the solid footprint.
@@ -93,6 +99,11 @@ function createStreetDisplayMaterial(style) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -2,
   });
+  material.userData.nightGlow = {
+    baseEmissiveIntensity: 0,
+    nightEmissiveIntensity: 0.6,
+  };
+  return material;
 }
 
 /**
@@ -114,15 +125,71 @@ export function createCityStreets(parent) {
   // Warm limestone/concrete with teal metal/glass and planted areas
   // ==========================================
   const mats = {
-    // Facades with procedural window textures
-    libraryFacade: createFacadeMaterial("#ded6c6", "#1c3d44", 8, 8, "library"),
-    housingNorthFacade: createFacadeMaterial("#d4c9b8", "#23494e", 8, 10, "residential"),
-    transitFacade: createFacadeMaterial("#ece7dd", "#1e525a", 9, 12, "transit"),
-    housingSouthFacade: createFacadeMaterial("#cfbeaa", "#2a4c48", 7, 7, "residential"),
-    housingEastFacade: createFacadeMaterial("#c8beae", "#284b4f", 7, 8, "residential"),
-    lanternFacade: createFacadeMaterial("#234347", "#a3c5c1", 7, 8, "residential"),
-    commercialFacade: createFacadeMaterial("#b9a891", "#1f3a3c", 7, 8, "exchange"),
-    workshopFacade: createFacadeMaterial("#9c988e", "#2f484e", 6, 5, "workshop"),
+    // Facades with procedural window textures and night-only emissive variation
+    libraryFacade: attachFacadeNightGlow(
+      createFacadeMaterial("#ded6c6", "#1c3d44", 8, 8, "library"),
+      8,
+      8,
+      "library",
+      101,
+      1.45,
+    ),
+    housingNorthFacade: attachFacadeNightGlow(
+      createFacadeMaterial("#d4c9b8", "#23494e", 8, 10, "residential"),
+      8,
+      10,
+      "residential",
+      203,
+      1.4,
+    ),
+    transitFacade: attachFacadeNightGlow(
+      createFacadeMaterial("#ece7dd", "#1e525a", 9, 12, "transit"),
+      9,
+      12,
+      "transit",
+      307,
+      1.3,
+    ),
+    housingSouthFacade: attachFacadeNightGlow(
+      createFacadeMaterial("#cfbeaa", "#2a4c48", 7, 7, "residential"),
+      7,
+      7,
+      "residential",
+      409,
+      1.35,
+    ),
+    housingEastFacade: attachFacadeNightGlow(
+      createFacadeMaterial("#c8beae", "#284b4f", 7, 8, "residential"),
+      7,
+      8,
+      "residential",
+      503,
+      1.4,
+    ),
+    lanternFacade: attachFacadeNightGlow(
+      createFacadeMaterial("#234347", "#a3c5c1", 7, 8, "residential"),
+      7,
+      8,
+      "residential",
+      607,
+      1.5,
+    ),
+    commercialFacade: attachFacadeNightGlow(
+      createFacadeMaterial("#b9a891", "#1f3a3c", 7, 8, "exchange"),
+      7,
+      8,
+      "exchange",
+      709,
+      1.3,
+    ),
+    workshopFacade: attachFacadeNightGlow(
+      createFacadeMaterial("#9c988e", "#2f484e", 6, 5, "workshop"),
+      6,
+      5,
+      "workshop",
+      809,
+      1.15,
+    ),
 
     // Architectural Trim & Structure
     limestone: new THREE.MeshStandardMaterial({
@@ -152,6 +219,15 @@ export function createCityStreets(parent) {
     }),
     canopyGlass: new THREE.MeshStandardMaterial({
       color: 0x4aa3ad,
+      roughness: 0.18,
+      metalness: 0.4,
+      transparent: true,
+      opacity: 0.72,
+    }),
+    lanternGlass: new THREE.MeshStandardMaterial({
+      color: 0x4aa3ad,
+      emissive: 0xe6d4a4,
+      emissiveIntensity: 0,
       roughness: 0.18,
       metalness: 0.4,
       transparent: true,
@@ -236,6 +312,14 @@ export function createCityStreets(parent) {
       metalness: 0.1,
     }),
   };
+  mats.lanternGlass.userData.nightGlow = {
+    baseEmissiveIntensity: 0,
+    nightEmissiveIntensity: 0.48,
+  };
+  mats.lampLuminaire.userData.nightGlow = {
+    baseEmissiveIntensity: 0.85,
+    nightEmissiveIntensity: 2.5,
+  };
 
   // Shared unit geometries and reusable matrix
   const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -318,7 +402,7 @@ export function createCityStreets(parent) {
     base: 0,
   });
 
-  addSurfaceSign(
+  addLitSurfaceSign(
     monumentsGroup,
     "MERIDIAN CIVIC DISTRICT\nPROMENADE ENTRANCE · PLAZA 75m",
     -7.5,
@@ -326,7 +410,7 @@ export function createCityStreets(parent) {
     4.6,
     3.0,
   );
-  addSurfaceSign(
+  addLitSurfaceSign(
     monumentsGroup,
     "GREENWAY COMMONS\nFARMS · VILLAGE · MARKET SOUTH",
     7.5,
@@ -406,7 +490,7 @@ export function createCityStreets(parent) {
   addCivicSolid(libGroup, mats.limestone, obstacles, -35, -20, 24.5, 30.5, 0.8, 22.6).name = "libraryCornice";
   addCivicSolid(libGroup, mats.libraryFacade, obstacles, -35, -20, 18, 24, 6.6, 23.4).name = "libraryUpperSetback";
   addCivicSolid(libGroup, mats.limestone, obstacles, -35, -20, 10, 14, 0.8, 30).name = "libraryLanternBase";
-  addCivicSolid(libGroup, mats.canopyGlass, obstacles, -35, -20, 9.2, 13.2, 1.6, 30.8).name = "libraryLantern";
+  addCivicSolid(libGroup, mats.lanternGlass, obstacles, -35, -20, 9.2, 13.2, 1.6, 30.8).name = "libraryLantern";
   addCivicSolid(libGroup, mats.tealMetal, obstacles, -35, -20, 9.6, 13.6, 0.4, 32.4).name = "libraryLanternCap";
   // Plaza portico canopy on east facade (s = -23)
   addCivicBlock(libGroup, mats.tealMetal, -21.8, -20, 2.6, 12.0, 0.4, 4.2);
@@ -491,7 +575,7 @@ export function createCityStreets(parent) {
   });
   addSurfaceBox(hNorthGroup, mats.bronzeMetal, -28.7, 62, 0.45, 0.45, 3.6, 0);
   addSurfaceBox(hNorthGroup, mats.bronzeMetal, -28.7, 68, 0.45, 0.45, 3.6, 0);
-  addSurfaceSign(
+  addLitSurfaceSign(
     hNorthGroup,
     "RESIDENTIAL QUAD 03\nPRIVATE ACCESS · RESIDENTS ONLY",
     -29.5,
@@ -501,7 +585,7 @@ export function createCityStreets(parent) {
   );
   // Skywalk viewing terrace abutment facade accent at s = -31, h = 9 (no open door)
   addCivicBlock(hNorthGroup, mats.tealMetal, -31.3, 65, 0.6, 6.0, 3.2, 8.8);
-  addSurfaceSign(
+  addLitSurfaceSign(
     hNorthGroup,
     "VIEWING TERRACE TERMINUS\nNO PUBLIC ENTRY TO RESIDENCES",
     -30.8,
@@ -572,7 +656,7 @@ export function createCityStreets(parent) {
   addCivicBlock(transitGroup, mats.canopyGlass, 42.6, 98, 2.6, 13.2, 0.15, 4.8);
   addSurfaceBox(transitGroup, mats.bronzeMetal, 41.3, 92, 0.5, 0.5, 4.4, 0);
   addSurfaceBox(transitGroup, mats.bronzeMetal, 41.3, 104, 0.5, 0.5, 4.4, 0);
-  addSurfaceSign(
+  addLitSurfaceSign(
     transitGroup,
     "MERIDIAN TRANSIT TERMINAL\nPLATFORMS 1-4 · PASS REQUIRED",
     42.0,
@@ -644,7 +728,7 @@ export function createCityStreets(parent) {
     height: 0.35,
     base: 3.4,
   });
-  addSurfaceSign(
+  addLitSurfaceSign(
     hSouthGroup,
     "COMMONS RESIDENCES SOUTH\nAUTHORIZED ACCESS ONLY",
     -26.0,
@@ -702,7 +786,7 @@ export function createCityStreets(parent) {
   addCivicSolid(lanternCourt, mats.limestone, obstacles, 48, -51, 15, 17, 0.7, 79);
   addCivicSolid(lanternCourt, mats.lanternFacade, obstacles, 46.5, -49.5, 12, 14, 18.3, 79.7);
   addCivicSolid(lanternCourt, mats.limestone, obstacles, 46.5, -49.5, 12, 14, 0.8, 98);
-  addCivicSolid(lanternCourt, mats.canopyGlass, obstacles, 46.5, -49.5, 8, 9, 3.2, 98.8);
+  addCivicSolid(lanternCourt, mats.lanternGlass, obstacles, 46.5, -49.5, 8, 9, 3.2, 98.8);
   addCivicSolid(lanternCourt, mats.limestone, obstacles, 46.5, -49.5, 8.8, 9.8, 0.8, 102).name = "lanternCourtCrown";
   // Pale balcony slabs mark occupied floors rather than a single glass shaft.
   for (const [s, y, width, depth, base] of [
@@ -786,8 +870,16 @@ export function createCityStreets(parent) {
   const glassTexture = new THREE.CanvasTexture(glassCanvas);
   glassTexture.colorSpace = THREE.SRGBColorSpace;
   const lobbyGlass = new THREE.MeshStandardMaterial({
-    map: glassTexture, roughness: 0.36, metalness: 0.12,
+    map: glassTexture,
+    emissive: 0xffcf82,
+    emissiveIntensity: 0,
+    roughness: 0.36,
+    metalness: 0.12,
   });
+  lobbyGlass.userData.nightGlow = {
+    baseEmissiveIntensity: 0,
+    nightEmissiveIntensity: 0.8,
+  };
 
   // Small projected sills follow the atlas windows, instead of covering them.
   const sillRows = [6, 7];
@@ -841,8 +933,10 @@ export function createCityStreets(parent) {
   sign.fillText("LANTERN COURT", 256, 24);
   const signTexture = new THREE.CanvasTexture(signCanvas);
   signTexture.colorSpace = THREE.SRGBColorSpace;
-  addOrientedPanel(frontage, new THREE.MeshBasicMaterial({ map: signTexture }),
-    surfacePos(34.57 / RADIUS, -49, 3.575), "west", 4.7, 0.32);
+  tagNightSign(
+    addOrientedPanel(frontage, new THREE.MeshBasicMaterial({ map: signTexture }),
+      surfacePos(34.57 / RADIUS, -49, 3.575), "west", 4.7, 0.32),
+  );
 
   // ------------------------------------------
   // 6. Meridian Exchange: offset commercial volumes on the existing parcel
@@ -903,7 +997,7 @@ export function createCityStreets(parent) {
     addCivicBlock(commGroup, mats.brassAccent, 82.85, y, 0.13, 0.13, 3.35);
   }
   addCivicBlock(commGroup, mats.brassAccent, 82.82, -7, 0.15, 3.4, 0.13, 2.45);
-  addSurfaceSign(
+  addLitSurfaceSign(
     commGroup,
     "MERIDIAN COMMERCIAL EXCHANGE\nTRADING FLOOR · BADGE REQUIRED",
     81.5,
@@ -938,7 +1032,7 @@ export function createCityStreets(parent) {
     height: 0.35,
     base: 3.8,
   });
-  addSurfaceSign(
+  addLitSurfaceSign(
     wrkGroup,
     "CIVIC MAINTENANCE WORKSHOP\nAUTHORIZED PERSONNEL ONLY",
     -69.5,
@@ -1043,7 +1137,7 @@ export function createCityStreets(parent) {
     0,
   );
   addSurfaceBox(monumentsGroup, mats.tealMetal, 8.5, -10, 1.6, 0.8, 2.2, 0.4);
-  addSurfaceSign(
+  addLitSurfaceSign(
     monumentsGroup,
     "MERIDIAN CIVIC DISTRICT\n↑ SKYWALK LIFT · 75m\n→ TOWER LOBBY · SKYROOM\n↓ GREENWAY COMMONS",
     8.5,
@@ -1063,7 +1157,7 @@ export function createCityStreets(parent) {
   // 2. West Plaza Directory (s = -16, y = -5)
   addSurfaceBox(monumentsGroup, mats.concretePlinth, -16, -5, 1.4, 0.8, 0.4, 0);
   addSurfaceBox(monumentsGroup, mats.tealMetal, -16, -5, 1.2, 0.6, 2.0, 0.4);
-  addSurfaceSign(
+  addLitSurfaceSign(
     monumentsGroup,
     "CIVIC LIBRARY & ARCHIVES\nWEST FORECOURT · READING ROOM",
     -16,
@@ -1083,7 +1177,7 @@ export function createCityStreets(parent) {
   // 3. East Route Directory (s = 8, y = 9.2 - north curb of east street)
   addSurfaceBox(monumentsGroup, mats.concretePlinth, 8, 9.2, 1.2, 0.8, 0.4, 0);
   addSurfaceBox(monumentsGroup, mats.tealMetal, 8, 9.2, 1.0, 0.6, 2.0, 0.4);
-  addSurfaceSign(
+  addLitSurfaceSign(
     monumentsGroup,
     "EAST CIVIC ROUTE\n→ CIVIC TOWER & SKYROOM",
     8,
@@ -1112,7 +1206,7 @@ export function createCityStreets(parent) {
     0,
   );
   addSurfaceBox(monumentsGroup, mats.tealMetal, 43.5, 3.5, 1.0, 0.6, 2.0, 0.4);
-  addSurfaceSign(
+  addLitSurfaceSign(
     monumentsGroup,
     "CIVIC TOWER SOUTH LOBBY\nMAIN LIFT · SKYROOM 42m ↑",
     43.5,
@@ -1141,7 +1235,7 @@ export function createCityStreets(parent) {
     0,
   );
   addSurfaceBox(monumentsGroup, mats.tealMetal, 11, 68.5, 1.0, 0.6, 2.0, 0.4);
-  addSurfaceSign(
+  addLitSurfaceSign(
     monumentsGroup,
     "PUBLIC SKYWALK LIFT\nELEVATED VIEWING TERRACE →",
     11,
@@ -1170,7 +1264,7 @@ export function createCityStreets(parent) {
     0,
   );
   addSurfaceBox(monumentsGroup, mats.tealMetal, 11, 102.5, 1.0, 0.6, 2.0, 0.4);
-  addSurfaceSign(
+  addLitSurfaceSign(
     monumentsGroup,
     "MERIDIAN TRANSIT TERMINAL\nPLATFORMS 1-4 · CONCOURSE →",
     11,
@@ -1187,7 +1281,7 @@ export function createCityStreets(parent) {
     base: 0,
   });
   // 7. Arrival Point Wayfinding (y = -78)
-  addSurfaceSign(
+  addLitSurfaceSign(
     monumentsGroup,
     "MERIDIAN CIVIC DISTRICT\nCIVIC PLAZA · PROMENADE NORTH",
     -7.0,
@@ -1195,7 +1289,7 @@ export function createCityStreets(parent) {
     4.6,
     2.8,
   );
-  addSurfaceSign(
+  addLitSurfaceSign(
     monumentsGroup,
     "GREENWAY PROMENADE\nMARKET · FARMS · OVERLOOK SOUTH",
     7.0,

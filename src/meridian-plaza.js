@@ -9,12 +9,23 @@ const ELLIPSE_X = 20;
 const ELLIPSE_Y = 13.6;
 
 export function addMeridianPlaza(parent) {
+  const brassFinish = new THREE.MeshStandardMaterial({
+    color: 0xc69043,
+    emissive: 0xc69043,
+    emissiveIntensity: 0,
+    roughness: 0.67,
+    metalness: 0.28,
+  });
+  brassFinish.userData.nightGlow = {
+    baseEmissiveIntensity: 0,
+    nightEmissiveIntensity: 0.22,
+  };
   const finishes = [
     new THREE.MeshStandardMaterial({ color: 0xd6c8ac, roughness: 0.91 }),
     new THREE.MeshStandardMaterial({ color: 0xc4b598, roughness: 0.92 }),
     new THREE.MeshStandardMaterial({ color: 0x254b4d, roughness: 0.87 }),
     new THREE.MeshStandardMaterial({ color: 0xe3d4b5, roughness: 0.88 }),
-    new THREE.MeshStandardMaterial({ color: 0xc69043, roughness: 0.67, metalness: 0.28 }),
+    brassFinish,
   ];
   const vertices = finishes.map(() => []);
   const normals = finishes.map(() => []);

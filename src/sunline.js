@@ -206,6 +206,7 @@ export function createSunline(parent, initialPhase = "available") {
     }),
     lampLit: new THREE.MeshBasicMaterial({ color: 0xfff6dc }),
     coreLit: new THREE.MeshBasicMaterial({ color: 0xfffbee }),
+    emitterLit: new THREE.MeshBasicMaterial({ color: 0xfffbee }),
     coreDark: new THREE.MeshLambertMaterial({ color: 0x1a2126 }),
     glowHalo: new THREE.MeshBasicMaterial({
       color: 0xffe899,
@@ -828,7 +829,7 @@ export function createSunline(parent, initialPhase = "available") {
   // Explicit replacement emitter cartridge secured aboard the trolley
   const spareEmitterGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.8, 12);
   spareEmitterGeo.rotateZ(Math.PI / 2);
-  const spareEmitterMesh = new THREE.Mesh(spareEmitterGeo, mats.coreLit);
+  const spareEmitterMesh = new THREE.Mesh(spareEmitterGeo, mats.emitterLit);
   spareEmitterMesh.name = "trolley_spare_emitter";
   spareEmitterMesh.castShadow = false;
   spareEmitterMesh.receiveShadow = false;
@@ -952,7 +953,7 @@ export function createSunline(parent, initialPhase = "available") {
   // Receptacle slot for replacement emitter cartridge
   const sl02EmitterGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.8, 12);
   sl02EmitterGeo.rotateZ(Math.PI / 2);
-  const sl02EmitterMesh = new THREE.Mesh(sl02EmitterGeo, mats.coreLit);
+  const sl02EmitterMesh = new THREE.Mesh(sl02EmitterGeo, mats.emitterLit);
   sl02EmitterMesh.name = "sunline_panel_emitter";
   sl02EmitterMesh.castShadow = false;
   sl02EmitterMesh.receiveShadow = false;
@@ -1037,6 +1038,14 @@ export function createSunline(parent, initialPhase = "available") {
     return result;
   }
 
+  function setLighting(lighting) {
+    if (!lighting?.sunline) return;
+    mats.coreLit.color.setHex(lighting.sunline.coreColor);
+    mats.glowHalo.color.setHex(lighting.sunline.haloColor);
+    mats.glowHalo.opacity = lighting.sunline.haloOpacity;
+    mats.lampLit.color.setHex(lighting.sunline.lampColor);
+  }
+
   return {
     obstacles,
     getPhase,
@@ -1044,6 +1053,7 @@ export function createSunline(parent, initialPhase = "available") {
     getView,
     interact,
     setActive,
+    setLighting,
     update,
   };
 }

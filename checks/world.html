@@ -148,6 +148,16 @@
         renderer.render(scene, camera);
       }
 
+      function setHour(hour, { render: shouldRender = false } = {}) {
+        world.clock.setHour(hour);
+        player.getState(state);
+        world.update(0, elapsed, state);
+        if (shouldRender) {
+          renderer.render(scene, camera);
+        }
+        return world.clock.hour;
+      }
+
       function sampleLuminanceAt(sCam, yCam, hCam, sLook, yLook, hLook) {
         camera.position.copy(surfacePos(sCam / RADIUS, yCam, hCam));
         camera.up.copy(surfaceUp(sCam / RADIUS));
@@ -1073,12 +1083,14 @@
         camera,
         renderer,
         world,
+        clock: world.clock,
         player,
         getCityLift,
         getSunlineTransfer,
         gravityAtHeight,
         step,
         render,
+        setHour,
         sampleLuminanceAt,
         getLightInventory,
         inspectSignAt,
