@@ -31,6 +31,8 @@ import { wrappedDeltaTheta } from "./cylinder-math.js";
 import { createReservoir } from "./reservoir.js";
 import { createStillwaterCare } from "./stillwater-care.js";
 import { inReservoir } from "./reservoir-layout.js";
+import { MIDTOWN_LAYOUT, inMidtown } from "./midtown-layout.js";
+import { buildCityBlocks } from "./city-block-kit.js";
 
 // Deterministic PRNG (Mulberry32)
 function createRng(seed = 0x5a17e) {
@@ -271,7 +273,8 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     {
       name: "Emerald Spire",
       theta: 0.08,
-      y: -190,
+      // Gateway marker in the open ground between Greenway and Midtown.
+      y: -285,
       color: 0x00f59b,
     },
     {
@@ -485,8 +488,8 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     // Both authored neighborhoods replace random scenery, including margins.
     const arc = wrappedDeltaTheta(theta, 0) * RADIUS;
     const margin = Math.max(width, depth) / 2 + 5;
-    if (inDistrict(arc, y, margin) || inCity(arc, y, margin) || inReservoir(arc, y, margin) ||
-        inStillwaterTramCorridor(arc, y, margin)) continue;
+    if (inDistrict(arc, y, margin) || inCity(arc, y, margin) || inMidtown(arc, y, margin) ||
+        inReservoir(arc, y, margin) || inStillwaterTramCorridor(arc, y, margin)) continue;
 
     // 1. Spawn clearing
     const dSpawnArc = shortestArc(theta, SPAWN.theta) * RADIUS;
@@ -631,7 +634,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
   // Promenade avenue trees
   for (let y = -usableHalfLength; y <= usableHalfLength; y += 17) {
     if (Math.abs(y - SPAWN.y) < 22) continue;
-    if (inDistrict(0, y, 6) || inCity(0, y, 6)) continue;
+    if (inDistrict(0, y, 6) || inCity(0, y, 6) || inMidtown(0, y, 6)) continue;
     if (
       Math.abs(y - -190) < 12 ||
       Math.abs(y - 5) < 12 ||
@@ -653,8 +656,8 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     const y = -treeHalfSpan + rng() * (treeHalfSpan * 2);
     const theta = rng() * Math.PI * 2;
     const arc = wrappedDeltaTheta(theta, 0) * RADIUS;
-    if (inDistrict(arc, y, 6) || inCity(arc, y, 6) || inReservoir(arc, y, 6) ||
-        inStillwaterTramCorridor(arc, y, 5)) continue;
+    if (inDistrict(arc, y, 6) || inCity(arc, y, 6) || inMidtown(arc, y, 6) ||
+        inReservoir(arc, y, 6) || inStillwaterTramCorridor(arc, y, 5)) continue;
 
     const dSpawnArc = shortestArc(theta, SPAWN.theta) * RADIUS;
     if (Math.hypot(dSpawnArc, Math.abs(y - SPAWN.y)) < 24.0) continue;
@@ -882,6 +885,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
   const trams = Object.freeze([tram, stillwaterTram]);
   const reservoir = createReservoir(districtGroup);
   const stillwaterCare = createStillwaterCare(districtGroup);
+  const midtown = buildCityBlocks(districtGroup, MIDTOWN_LAYOUT);
   obstacles.push(
     ...copyTranslatedObstacles(village.obstacles, GREENWAY_PLACEMENT),
     ...copyTranslatedObstacles(farm.obstacles, GREENWAY_PLACEMENT),
@@ -896,6 +900,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     ...stillwaterTram.obstacles,
     ...reservoir.obstacles,
     ...stillwaterCare.obstacles,
+    ...midtown.obstacles,
     // The living surface is a deck, not the outermost pressure-hull floor.
     // Its underside stays solid above the enclosed service spaces.
     {
@@ -1036,6 +1041,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     tram,
     stillwaterTram,
     trams,
+    midtown,
     update,
   };
 }

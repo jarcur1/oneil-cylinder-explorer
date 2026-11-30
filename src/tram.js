@@ -686,7 +686,7 @@ export function createTram(parent, line = AXIAL_TRAM_LINE) {
   }
 
   // =========================================================================
-  // 3. FIVE ELEVATED TRAM STATIONS & CLEAR GROUND BOARDING PADS
+  // 3. SIX ELEVATED TRAM STATIONS & CLEAR GROUND BOARDING PADS
   // =========================================================================
   const stationsGroup = new THREE.Group();
   stationsGroup.name = "tram_stations";

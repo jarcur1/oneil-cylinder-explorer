@@ -1,6 +1,6 @@
 # New Dawn — Cylinder Explorer
 
-A first-person browser game inside an O’Neill-inspired cylinder. Start at **Endcap A**, take a radial lift to a low-gravity maintenance hub, and ride a **1720 m axial service trolley** to repair part of the habitat’s artificial sunline. Isolating SL-02 dims **Greenway Commons** to emergency lighting; restore it to bring daylight back and hear the market merchant’s response. Explore **Meridian Civic District**, its 42 m Skyroom, public Skywalk, and enclosed service level 8 m beneath the living surface, or ride the **elevated civilian tram** linking both neighborhoods across five stops at 13 m height. Nine residents walk the neighborhoods; discoveries, three jobs, and mute preference save locally. Built with vanilla JavaScript, Three.js, and Vite; no account, API keys, or external art downloads.
+A first-person browser game inside an O’Neill-inspired cylinder. Start at **Endcap A**, take a radial lift to a low-gravity maintenance hub, and ride a **1720 m axial service trolley** to repair part of the habitat’s artificial sunline. Isolating SL-02 dims **Greenway Commons** to emergency lighting; restore it to bring daylight back and hear the market merchant’s response. Explore **Meridian Civic District**, its 42 m Skyroom, public Skywalk, and enclosed service level 8 m beneath the living surface, or ride the **elevated civilian tram** linking Greenway, Midtown, and Meridian across six stops at 13 m height. Nine residents walk the neighborhoods; discoveries, three jobs, and mute preference save locally. Built with vanilla JavaScript, Three.js, and Vite; no account, API keys, or external art downloads.
 
 ## Run
 
@@ -35,7 +35,7 @@ Open the local URL printed by Vite (normally http://127.0.0.1:5173). Do not open
 | Left-click + drag on the scene | Look if mouse capture is unavailable                 |
 | Wheel / Page Up / Page Down    | Scroll the job cards, including while mouse-captured |
 
-Choose **Enter Endcap A** for the new maintenance route, **Or visit Meridian** for the city entrance, or **Or start in Greenway Commons** for the original landing. In Greenway, follow the promenade into **Market square**, take the east lane to **Glasshouse 01**, and follow the ORCHARD sign west to the stepped **Orchard overlook**. The Habitat Walk records **11 stops**: six neighborhood landmarks, two utility rooms, both endcap hubs, and the sunline service station. Discoveries require the correct floor and physical proximity.
+Choose **Enter Endcap A** for the new maintenance route, **Or visit Meridian** for the city entrance, or **Or start in Greenway Commons** for the original landing. In Greenway, follow the promenade into **Market square**, take the east lane to **Glasshouse 01**, and follow the ORCHARD sign west to the stepped **Orchard overlook**. The Habitat Walk records **12 stops**: seven neighborhood landmarks (including **Foundry Square** in Midtown), two utility rooms, both endcap hubs, and the sunline service station. Discoveries require the correct floor and physical proximity.
 
 The pause menu offers Endcap A and both neighborhood teleport entrances without erasing discoveries or carried cargo (and cleanly cancels any pending lift or tram transfer). Switching away pauses gameplay, residents, world animation, and sound. Local at-rest gravity is shown in the HUD; negative height is labeled **DOWN** relative to the living surface.
 
@@ -47,13 +47,13 @@ Press **G** (without Ctrl/Meta modifiers) or click **Map** in the top bar once t
 
 The map separates the cylinder into **three elevation layers**:
 
-- **Surface & elevated**: Ground-level neighborhoods (`0 m`), **Orchard overlook** (`+2.16 m` collider floor), the **13 m civilian tram** route and 5 stops (with live vehicle marker and status), and **Meridian** elevated decks (**Skywalk · 9 m** and **Skyroom · 42 m**, shown with elevation badges).
+- **Surface & elevated**: Ground-level neighborhoods (`0 m`), **Orchard overlook** (`+2.16 m` collider floor), the **13 m civilian tram** route and 6 stops (with live vehicle marker and status), and **Meridian** elevated decks (**Skywalk · 9 m** and **Skyroom · 42 m**, shown with elevation badges).
 - **Underground service**: Meridian’s enclosed utility corridor and machinery rooms (`−8 m`).
 - **Axial maintenance**: Endcaps A & B hubs, the **1720 m** rail corridor, and the SL-02 service station (`+350 m`).
 
 The unrolled projection wraps circumference `theta` across `[−π/2, 3π/2]` with north / Endcap B at the top so neither the `θ = 0` neighborhoods nor the `θ = π` axial spine touches the seam. It displays district bounds, your current player position, visited vs. unvisited landmark status, vertical lift and axial trolley links, and keyboard-accessible destination/job lists alongside the SVG map so small or overlapping pins stay usable on desktop and compact **375 × 600** screens without horizontal overflow.
 
-Select any destination (all 11 landmarks, the public library reading room, Stillwater's public destinations, and lift, rim, dock, and tram ground access points), track one of the three active jobs (**Delivery**, **Civic Maintenance**, or **Sunline Engineering**), or clear tracking at any time. Waypoints use **authored access guidance rather than a generic GPS pathfinder**:
+Select any destination (all 12 landmarks, the public library reading room, Stillwater's public destinations, and lift, rim, dock, and tram ground access points), track one of the three active jobs (**Delivery**, **Civic Maintenance**, or **Sunline Engineering**), or clear tracking at any time. Waypoints use **authored access guidance rather than a generic GPS pathfinder**:
 
 - Targets on your current layer point directly to the destination; destination hints describe doorways, lanes, and stairs.
 - Cross-floor targets direct you to the appropriate transfer first: the **Service Access** lift for `−8 m`, the **Civic tower lobby** or **Skywalk** street lift for `+42 m` or `+9 m`, an **Endcap rim** lift to reach `+350 m`, a **trolley dock** when heading from an axial hub toward SL-02, or a hub **return lift** when descending from the axis.
@@ -64,7 +64,7 @@ During active play, a lightweight on-screen (or viewport-edge-clamped when off-s
 
 ## Civilian trams
 
-**Line 01** is an elevated civilian shuttle running continuously along `θ = 0` at **13 m** passenger foot height (`g(13) = 9.81 × 347 / 360 ≈ 0.964 g`) and **28 m/s** across **5 stops** (south to north): **Greenway Gateway** (`y = −520 m`), **Market Square** (`y = −470 m`), **Glasshouse 01** (`y = −434 m`), **Meridian Plaza** (`y = +435 m`), and **Civic Tower** (`y = +495 m`). The tram dwells **20 s** at the two endpoints (Greenway Gateway and Civic Tower) and **8 s** at the three intermediate stops, with no on-demand stops or time skips.
+**Line 01** is an elevated civilian shuttle running continuously along `θ = 0` at **13 m** passenger foot height (`g(13) = 9.81 × 347 / 360 ≈ 0.964 g`) and **28 m/s** across **6 stops** (south to north): **Greenway Gateway** (`y = −520 m`), **Market Square** (`y = −470 m`), **Glasshouse 01** (`y = −434 m`), **Central Station** (`y = 0 m`), **Meridian Plaza** (`y = +435 m`), and **Civic Tower** (`y = +495 m`). The tram dwells **20 s** at the two endpoints (Greenway Gateway and Civic Tower) and **8 s** at the four intermediate stops, with no on-demand stops or time skips.
 
 **Line 02 (Stillwater)** runs *around* the hull at constant `y = 340 m`, from **Meridian South** (just south of Meridian, east of the promenade's southern end) to **Stillwater Reserve** on the opposite wall (`θ = π`). It shares Line 01's 13 m height, 28 m/s physical speed and boarding rules, dwells **20 s** at each end, and takes about **38 s** each way (≈1063 m along the elevated arc). Nothing rides along the axis: the car follows the inside of the hull, so Meridian slowly rotates overhead while the reserve rises ahead. Platforms and doors are on the south side at both stations, and the Stillwater pad connects to the reserve's entrance path. The two lines do not share a station; walk about 100 m north along the promenade between Meridian South and Meridian Plaza.
 
@@ -125,6 +125,12 @@ From **Meridian plaza**, take the east street, then turn north through the tower
 The separate street lift is on the north cross-street, east of the promenade. **E** takes you to the **9 m Skywalk**, a railed viewing terrace with two connected deck segments. Return to its pad and press **E** to descend. Ground pedestrians can pass underneath.
 
 Lifts deliberately use instantaneous travel behind a short fade, not moving cabins. They require a grounded player within 2.8 m of the correct landing and cannot activate from the air, another floor, or while paused. Discovery and carried cargo survive travel. Raised slabs have underside/ceiling collision; falling onto a deck cannot skip through it, and the player's physical collision radius stays constant upstairs. Curved tower and bridge geometry matches their arc-coordinate footprints.
+
+## Midtown
+
+**Midtown** occupies the central Core corridor between Greenway Commons and Meridian Civic District (`s ∈ [−120, 120] m`, `y ∈ [−240, 240] m`) across a 4 × 8 grid of 60 m blocks split by a 24 m pedestrian avenue under **Line 01**. Reach it on foot along the central promenade from either Greenway or Meridian, or disembark **Line 01** at **Central Station** (`y = 0 m`), which opens onto the `48 × 36 m` central plaza.
+
+Six deterministic building archetypes—row shops, apartments, workshops, civic branch libraries, offices, and stepped towers (capped at 40 m)—pair 4–6 m ground-floor shopfront podiums with recessed upper stories, distinct rooflines, metre-scaled window bays, and warm night-glow emissive glazing. Follow the avenue north and turn east along `y = 60 m` to reach **Foundry Square** (`(90, 90) m`), a landscaped pedestrian plaza with benches, street trees, and a central bronze-and-stone beacon landmark (`midtown-foundry`).
 
 ## Stillwater Reserve
 
@@ -245,6 +251,7 @@ The production files are in `dist/`. Serve that folder with an ordinary static w
 - `src/village.js`: neighborhood buildings, market square, orchard, steps, overlook, and furniture.
 - `src/farm.js`: greenhouse interior and instanced structural frame, crop rows, irrigation crossings, utility yard, animated rotor and pump.
 - `src/city-streets.js`: seven civic blocks, streets/plaza, instanced avenue furniture and trees, and wayfinding.
+- `src/midtown-layout.js` and `src/city-block-kit.js`: deterministic 4 × 8 Midtown layout (`MIDTOWN_LAYOUT`, `inMidtown`, `MIDTOWN_STOPS`), curved hull-conforming paving/kerbs/crossings, batched west/east building geometry across six architectural styles, Foundry Square monument, instanced street props, and matching solid obstacles.
 - `src/library.js` and `src/library-layout.js`: public reading-room geometry and furniture, exhibits, local lighting, matching collision solids, and shared doorway/table/reader coordinates.
 - `src/reservoir-layout.js` and `src/reservoir.js`: wrapped opposite-wall bounds, shared paths and public targets, shallow balancing basin, stepped banks/lookout, and local sunline lighting.
 - `src/woodland.js`: deterministic mixed-species groves, tree-age variation, instanced crowns/trunks, shrubs, ferns, and curved leaf-litter patches.
@@ -276,6 +283,7 @@ The production files are in `dist/`. Serve that folder with an ordinary static w
 - `tests/player.test.js`: deck fall capture, overhead clearance, constant physical collision size, underpass/step behavior, negative-floor support, radial jump differences, secured bounds, rail direction/input constraints, invalid transfers, and low-gravity fallback landing.
 - `tests/maintenance.test.js`, `tests/sunline.test.js`, and `tests/save-game.test.js`: maintenance transitions, physical range/floor/mode/airborne guards, angular wrapping, saved continuation, legacy migration, and corrupt/unavailable storage handling.
 - `tests/tram.test.js`: both lines' route dimensions, timetable/dwell/reversal determinism (Line 02 on physical arc distance), transfer eligibility guards, and cross-line exit ownership.
+- `tests/midtown-layout.test.js` and `checks/midtown.spec.js`: Midtown footprint, reservation, setback, gantry clearance, draw-call budget, collision, avenue traversal, map zone, and day/night/overview visual checks.
 - `checks/stillwater-tram.spec.js`: Line 02 tangent carriage motion, rider sync, swept clearance, pad walks, native Meridian-to-Stillwater journey, and two-line map freeze.
 - `checks/browser.spec.js`, `checks/navigation.spec.js`, `checks/tram.spec.js`, `checks/world.html`, and `playwright.config.js`: retained real-browser lifecycle, audio, authored-world, map/waypoint, civilian tram, compact layout, and WebGL regressions.
 - `checks/city-life.spec.js`: rendered city dwell poses, physical anchors, simulation-time armillary motion, pause invariance, and dynamic shadow-cache exclusions.

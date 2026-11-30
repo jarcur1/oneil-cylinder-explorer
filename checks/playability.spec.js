@@ -100,19 +100,27 @@ test("real station canvases show visit forecasts and repaint only when displayed
     await page.waitForFunction(() => Boolean(window.__worldFixture));
     const result = await page.evaluate(() => {
       const { scene, world } = window.__worldFixture;
-      const station = scene.getObjectByName("tram_station_tram-gateway");
-      const textures = new Set();
-      station.traverse((object) => {
-        const texture = object.material?.map;
-        if (texture?.image?.width > texture?.image?.height) textures.add(texture);
-      });
-      const maps = [...textures];
+      const collectMaps = (stationName) => {
+        const station = scene.getObjectByName(stationName);
+        const textures = new Set();
+        station?.traverse((object) => {
+          const texture = object.material?.map;
+          if (texture?.image?.width > texture?.image?.height) textures.add(texture);
+        });
+        return [...textures];
+      };
+      const maps = collectMaps("tram_station_tram-gateway");
+      const centralMaps = collectMaps("tram_station_tram-central");
       const versions = () => maps.map((texture) => texture.version);
+      const centralVersions = () => centralMaps.map((texture) => texture.version);
       const initial = versions();
+      const centralInitial = centralVersions();
       const output = {};
+      const centralInitialStatus = { ...world.tram.getStopStatus("tram-central", output) };
       world.tram.getStopStatus("tram-market", output);
       world.tram.getState({});
       const afterReads = versions();
+      const centralAfterReads = centralVersions();
       world.tram.update(0.1);
       const sameSecond = versions();
       world.tram.update(0.95);
@@ -126,11 +134,31 @@ test("real station canvases show visit forecasts and repaint only when displayed
       const statusBeforePause = world.tram.getState({});
       world.tram.update(0);
       const pause = versions();
-      return { initial, afterReads, sameSecond, nextSecond, beforeClosing, afterClosing, pause,
-        open, closing, statusBeforePause, statusAfterPause: world.tram.getState({}) };
+      return {
+        initial,
+        centralInitial,
+        centralInitialStatus,
+        afterReads,
+        centralAfterReads,
+        sameSecond,
+        nextSecond,
+        beforeClosing,
+        afterClosing,
+        pause,
+        open,
+        closing,
+        statusBeforePause,
+        statusAfterPause: world.tram.getState({}),
+      };
     });
     expect(result.initial.length).toBeGreaterThan(0);
+    expect(result.centralInitial.length).toBeGreaterThan(0);
+    expect(result.centralInitialStatus.docked).toBe(false);
+    expect(result.centralInitialStatus.direction).toBe(1);
+    expect(result.centralInitialStatus.destinationStationId).toBe("tram-tower");
+    expect(result.centralInitialStatus.arrivalIn).toBeCloseTo(54 + 4 / 7, 6);
     expect(result.afterReads).toEqual(result.initial);
+    expect(result.centralAfterReads).toEqual(result.centralInitial);
     expect(result.sameSecond).toEqual(result.initial);
     for (let i = 0; i < result.initial.length; i++) {
       expect(result.nextSecond[i] - result.initial[i]).toBe(1);

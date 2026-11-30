@@ -90,6 +90,13 @@
         TRAM_PLATFORM_LENGTH,
         TRAM_PLATFORM_BASE,
       } from "../src/tram-layout.js";
+      import {
+        MIDTOWN_BOUNDS,
+        MIDTOWN_RESERVATIONS,
+        MIDTOWN_STOPS,
+        MIDTOWN_LAYOUT,
+        inMidtown,
+      } from "../src/midtown-layout.js";
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setPixelRatio(1);
       renderer.setSize(window.innerWidth || 800, window.innerHeight || 600);
@@ -623,13 +630,14 @@
                 box.copy(obj.geometry.boundingBox).applyMatrix4(worldMat);
                 box.getSize(size);
                 if (size.x > 400 || size.z > 400) continue;
-                visitor(box, obj, i);
+                visitor(box, obj, i, worldMat);
               }
             } else {
-              box.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+              worldMat.copy(obj.matrixWorld);
+              box.copy(obj.geometry.boundingBox).applyMatrix4(worldMat);
               box.getSize(size);
               if (size.x <= 400 && size.z <= 400) {
-                visitor(box, obj, -1);
+                visitor(box, obj, -1, worldMat);
               }
             }
           }
@@ -649,6 +657,61 @@
           min: { x: b.min.x, y: b.min.y, z: b.min.z },
           max: { x: b.max.x, y: b.max.y, z: b.max.z },
         });
+        const _tri = new THREE.Triangle();
+        const meshIntersectsBoxTriangles = (
+          obj,
+          worldMat,
+          targetBox,
+          { ignoreFlushGround = true } = {},
+        ) => {
+          const geom = obj.geometry;
+          const posAttr = geom?.getAttribute("position");
+          if (!posAttr) return true;
+          const indexAttr = geom.getIndex();
+          const triCount = indexAttr
+            ? Math.floor(indexAttr.count / 3)
+            : Math.floor(posAttr.count / 3);
+          const bMinX = targetBox.min.x;
+          const bMinY = targetBox.min.y;
+          const bMinZ = targetBox.min.z;
+          const bMaxX = targetBox.max.x;
+          const bMaxY = targetBox.max.y;
+          const bMaxZ = targetBox.max.z;
+
+          for (let t = 0; t < triCount; t++) {
+            const o = t * 3;
+            const i0 = indexAttr ? indexAttr.getX(o) : o;
+            const i1 = indexAttr ? indexAttr.getX(o + 1) : o + 1;
+            const i2 = indexAttr ? indexAttr.getX(o + 2) : o + 2;
+
+            _tri.a.fromBufferAttribute(posAttr, i0).applyMatrix4(worldMat);
+            _tri.b.fromBufferAttribute(posAttr, i1).applyMatrix4(worldMat);
+            _tri.c.fromBufferAttribute(posAttr, i2).applyMatrix4(worldMat);
+
+            if (
+              Math.max(_tri.a.x, _tri.b.x, _tri.c.x) < bMinX ||
+              Math.min(_tri.a.x, _tri.b.x, _tri.c.x) > bMaxX ||
+              Math.max(_tri.a.y, _tri.b.y, _tri.c.y) < bMinY ||
+              Math.min(_tri.a.y, _tri.b.y, _tri.c.y) > bMaxY ||
+              Math.max(_tri.a.z, _tri.b.z, _tri.c.z) < bMinZ ||
+              Math.min(_tri.a.z, _tri.b.z, _tri.c.z) > bMaxZ
+            ) {
+              continue;
+            }
+
+            if (ignoreFlushGround) {
+              const hA = RADIUS - Math.hypot(_tri.a.x, _tri.a.z);
+              const hB = RADIUS - Math.hypot(_tri.b.x, _tri.b.z);
+              const hC = RADIUS - Math.hypot(_tri.c.x, _tri.c.z);
+              if (Math.max(hA, hB, hC) < 0.05) continue;
+            }
+
+            if (targetBox.intersectsTriangle(_tri)) {
+              return true;
+            }
+          }
+          return false;
+        };
 
         // 1. Car swept corridor clearance
         const carCorridorBox = new THREE.Box3(
@@ -691,8 +754,11 @@
         forEachWorldMeshBox(
           scene,
           { skipNames: ["civilian_tram"] },
-          (box, obj, instanceIndex) => {
-            if (carCorridorBox.intersectsBox(box)) {
+          (box, obj, instanceIndex, worldMat) => {
+            if (
+              carCorridorBox.intersectsBox(box) &&
+              meshIntersectsBoxTriangles(obj, worldMat, carCorridorBox)
+            ) {
               nonTramMeshHits.push({
                 name: obj.name || null,
                 instanceIndex,
@@ -706,8 +772,11 @@
         forEachWorldMeshBox(
           tramRoot,
           { skipNames: ["civilian_tram_carriage"] },
-          (box, obj, instanceIndex) => {
-            if (carCorridorBox.intersectsBox(box)) {
+          (box, obj, instanceIndex, worldMat) => {
+            if (
+              carCorridorBox.intersectsBox(box) &&
+              meshIntersectsBoxTriangles(obj, worldMat, carCorridorBox)
+            ) {
               tramStaticCorridorHits.push({
                 name: obj.name || null,
                 instanceIndex,
@@ -912,9 +981,11 @@
           forEachWorldMeshBox(
             scene,
             { skipNames: ["civilian_tram_carriage"] },
-            (box, obj, instanceIndex) => {
-              if (box.max.x - box.min.x > 8 && box.max.z < -359.0) return;
-              if (clearZoneBox.intersectsBox(box)) {
+            (box, obj, instanceIndex, worldMat) => {
+              if (
+                clearZoneBox.intersectsBox(box) &&
+                meshIntersectsBoxTriangles(obj, worldMat, clearZoneBox)
+              ) {
                 meshBlockers.push({
                   name: obj.name || null,
                   instanceIndex,
@@ -1164,6 +1235,11 @@
           TRAM_PLATFORM_WIDTH,
           TRAM_PLATFORM_LENGTH,
           TRAM_PLATFORM_BASE,
+          MIDTOWN_BOUNDS,
+          MIDTOWN_RESERVATIONS,
+          MIDTOWN_STOPS,
+          MIDTOWN_LAYOUT,
+          inMidtown,
         },
         dispose() {
           player.dispose();

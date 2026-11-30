@@ -172,6 +172,7 @@ test("districts are separated along the expanded cylinder with stable landmark I
     "meridian-plaza",
     "civic-lobby",
     "skyroom",
+    "midtown-foundry",
     "meridian-water-plant",
     "meridian-power-room",
     "endcap-a-hub",

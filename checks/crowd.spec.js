@@ -3,9 +3,10 @@ import { test, expect } from "@playwright/test";
 const VIEWS = {
   meridian: { s: 14, y: 428, lookS: -2, lookY: 456 },
   greenway: { s: 14, y: -472, lookS: -4, lookY: -446 },
+  midtown: { s: 14, y: -18, lookS: 4, lookY: 22 },
 };
 
-test("crowds follow the day clock and fill Meridian and Greenway streets", async ({ page }, testInfo) => {
+test("crowds follow the day clock and fill Meridian, Greenway, and Midtown streets", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1100, height: 700 });
   const errors = [];
@@ -14,14 +15,21 @@ test("crowds follow the day clock and fill Meridian and Greenway streets", async
   await page.waitForFunction(() => Boolean(window.__worldFixture));
 
   const counts = {};
+  const districtCounts = {};
   for (const hour of [3, 12, 19.75]) {
-    counts[hour] = await page.evaluate((hour) => {
+    const sample = await page.evaluate((hour) => {
       const f = window.__worldFixture;
       f.world.clock.setHour(hour);
       // Let arrivals and departures settle at this hour before sampling.
       for (let i = 0; i < 60 * 40; i++) f.world.update(1 / 30, i / 30, null);
-      return f.world.crowd.getActiveCount();
+      const byDistrict = { meridian: 0, greenway: 0, midtown: 0 };
+      for (const a of f.world.crowd.agents) {
+        if (a.active && a.district in byDistrict) byDistrict[a.district]++;
+      }
+      return { total: f.world.crowd.getActiveCount(), byDistrict };
     }, hour);
+    counts[hour] = sample.total;
+    districtCounts[hour] = sample.byDistrict;
 
     if (hour !== 3) {
       for (const [name, v] of Object.entries(VIEWS)) {
@@ -50,7 +58,10 @@ test("crowds follow the day clock and fill Meridian and Greenway streets", async
 
   expect(counts[12]).toBeGreaterThan(counts[3] * 2);
   expect(counts[19.75]).toBeGreaterThan(counts[3] * 2);
-  expect(counts[12]).toBeGreaterThanOrEqual(45);
+  expect(counts[12]).toBeGreaterThanOrEqual(70);
+  expect(districtCounts[12].midtown).toBeGreaterThanOrEqual(15);
+  expect(districtCounts[12].meridian).toBeGreaterThanOrEqual(25);
+  expect(districtCounts[12].greenway).toBeGreaterThanOrEqual(15);
   expect(drawCalls).toBeLessThanOrEqual(14);
   expect(errors).toEqual([]);
 });

@@ -22,6 +22,12 @@ import {
   TRAM_PLATFORM_ARC,
 } from "../src/tram-layout.js";
 
+const stopById = (id, list = TRAM_STOPS) => {
+  const stop = list.find((entry) => entry.id === id);
+  if (!stop) throw new Error(`Missing tram stop: ${id}`);
+  return stop;
+};
+
 const waitFrames = (page, count = 2) =>
   page.evaluate(
     (n) =>
@@ -78,7 +84,7 @@ test("fixture step ordering, 3D carriage/passenger/provider sync, read-API invar
       const pausedVisual = inspectTram();
 
       // 3. Attach player at Gateway stop while dwelling
-      const gw = layouts.TRAM_STOPS[0];
+      const gw = layouts.TRAM_STOPS.find((stop) => stop.id === "tram-gateway");
       player.teleport({
         theta: gw.theta,
         y: gw.y,
@@ -245,16 +251,18 @@ test("fixture step ordering, 3D carriage/passenger/provider sync, read-API invar
 
     // Exact initial timetable contract
     expect(result.initial.state.phase).toBe("dwell");
-    expect(result.initial.state.stationId).toBe(TRAM_STOPS[0].id);
-    expect(result.initial.state.nextStationId).toBe(TRAM_STOPS[1].id);
+    const gatewayStop = stopById("tram-gateway");
+    const marketStop = stopById("tram-market");
+    expect(result.initial.state.stationId).toBe(gatewayStop.id);
+    expect(result.initial.state.nextStationId).toBe(marketStop.id);
     expect(result.initial.state.direction).toBe(1);
     expect(result.initial.state.departureIn).toBeCloseTo(TRAM_END_DWELL, 6);
     expect(result.initial.state.arrivalIn).toBeCloseTo(
-      TRAM_END_DWELL + (TRAM_STOPS[1].y - TRAM_STOPS[0].y) / TRAM_SPEED,
+      TRAM_END_DWELL + (marketStop.y - gatewayStop.y) / TRAM_SPEED,
       5,
     );
     expect(result.initial.pose.theta).toBe(TRAM_THETA);
-    expect(result.initial.pose.y).toBe(TRAM_STOPS[0].y);
+    expect(result.initial.pose.y).toBe(gatewayStop.y);
     expect(result.initial.pose.height).toBe(TRAM_HEIGHT);
     expect(result.initial.pose.speed).toBe(0);
 
@@ -273,7 +281,7 @@ test("fixture step ordering, 3D carriage/passenger/provider sync, read-API invar
 
     // Attachment & 0-lag synchronization
     expect(result.groundBoardInteraction?.kind).toBe("board");
-    expect(result.groundBoardInteraction?.stationId).toBe(TRAM_STOPS[0].id);
+    expect(result.groundBoardInteraction?.stationId).toBe(gatewayStop.id);
     expect(result.attachedImmediate.traversalMode).toBe("tram");
     expect(result.attachedImmediate.railDirection).toBe(0);
     expect(result.attachedImmediate.grounded).toBe(true);
@@ -339,16 +347,29 @@ test("fixture proves full both-way route, endpoint reversals without teleport, t
       const { world, player, step, layouts } = f;
       const dt = 0.05;
       const stops = layouts.TRAM_STOPS;
+      const byId = new Map(stops.map((stop) => [stop.id, stop]));
+      const gatewayStop = byId.get("tram-gateway");
+      const marketStop = byId.get("tram-market");
+      const centralStop = byId.get("tram-central");
+      const plazaStop = byId.get("tram-plaza");
+      const towerStop = byId.get("tram-tower");
 
-      // Expected roundtrip sequence: 0 -> 1 -> 2 -> 3 -> 4 -> 3 -> 2 -> 1 -> 0
+      // Expected roundtrip sequence (11 visits):
+      // gateway -> market -> glasshouse -> central -> plaza -> tower -> plaza -> central -> glasshouse -> market -> gateway
       const observedStops = [];
       let prevStation = null;
       let maxStepMoveY = 0;
       let prevY = world.tram.getPose({}).y;
-      let midRouteExitCommit = null;
-      let midRouteInteraction = "unset";
+      let midRouteNorthSouthExitCommit = null;
+      let midRouteNorthSouthInteraction = "unset";
+      let midRouteNorthMidExitCommit = null;
+      let midRouteNorthMidInteraction = "unset";
       let lowDwellBoardInteraction = "unset";
       let lowDwellBoardCommit = null;
+      let centralNorthExitInteraction = null;
+      let centralNorthExitCommit = null;
+      let centralSouthExitInteraction = null;
+      let centralSouthExitCommit = null;
       let dockedExitCommit = null;
       let dockedExitInteraction = null;
       let towerReversalChecked = false;
@@ -356,8 +377,8 @@ test("fixture proves full both-way route, endpoint reversals without teleport, t
 
       // Attach player to ride the entire roundtrip
       player.teleport({
-        theta: stops[0].theta,
-        y: stops[0].y,
+        theta: gatewayStop.theta,
+        y: gatewayStop.y,
         height: 0,
       });
       step(dt);
@@ -365,8 +386,8 @@ test("fixture proves full both-way route, endpoint reversals without teleport, t
       player.getState(groundPose);
       player.attachRide(world.tram);
 
-      // Total period = 20 + 1015/28*2 + 3*8*2 + 20 = 160.5s (~3210 steps); step 170s max
-      const maxSteps = Math.ceil(170 / dt);
+      // Total period = 20 + 1015/28*2 + 4*8*2 + 20 = 176.5s (~3530 steps); step 190s max past wrap
+      const maxSteps = Math.ceil(190 / dt);
       for (let i = 0; i < maxSteps; i++) {
         const ps = step(dt);
         const ts = world.tram.getState({});
@@ -385,33 +406,47 @@ test("fixture proves full both-way route, endpoint reversals without teleport, t
           prevStation = ts.stationId;
         }
 
-        // Check mid-route exit rejection while moving northbound between glasshouse and plaza
+        // Check mid-route exit rejection on both split legs (Glasshouse->Central and Central->Plaza)
         if (
           ts.phase === "moving" &&
           ts.direction === 1 &&
-          ts.y > 0 &&
-          ts.y < 100 &&
-          midRouteExitCommit === null
+          ts.y > -200 &&
+          ts.y < -100 &&
+          midRouteNorthSouthExitCommit === null
         ) {
-          midRouteInteraction = world.tram.getInteraction(ps);
-          midRouteExitCommit = world.tram.canCommitTransfer(
+          midRouteNorthSouthInteraction = world.tram.getInteraction(ps);
+          midRouteNorthSouthExitCommit = world.tram.canCommitTransfer(
             "exit",
-            stops[3].id,
+            centralStop.id,
+            ps,
+          );
+        }
+        if (
+          ts.phase === "moving" &&
+          ts.direction === 1 &&
+          ts.y > 100 &&
+          ts.y < 200 &&
+          midRouteNorthMidExitCommit === null
+        ) {
+          midRouteNorthMidInteraction = world.tram.getInteraction(ps);
+          midRouteNorthMidExitCommit = world.tram.canCommitTransfer(
+            "exit",
+            plazaStop.id,
             ps,
           );
         }
 
-        // Check board window (<0.5s remaining at Market): getInteraction null, canCommitTransfer true if >0
+        // Check board window (<0.5s remaining at Market): getInteraction not board, canCommitTransfer true if >0
         if (
           ts.phase === "dwell" &&
-          ts.stationId === stops[1].id &&
+          ts.stationId === marketStop.id &&
           ts.departureIn > 0.05 &&
           ts.departureIn < layouts.TRAM_BOARD_WINDOW - 0.05 &&
           lowDwellBoardCommit === null
         ) {
           const nearGround = {
-            theta: stops[1].theta,
-            y: stops[1].y,
+            theta: marketStop.theta,
+            y: marketStop.y,
             height: 0,
             grounded: true,
             traversalMode: "walk",
@@ -419,57 +454,158 @@ test("fixture proves full both-way route, endpoint reversals without teleport, t
           lowDwellBoardInteraction = world.tram.getInteraction(nearGround);
           lowDwellBoardCommit = world.tram.canCommitTransfer(
             "board",
-            stops[1].id,
+            marketStop.id,
             nearGround,
+          );
+        }
+
+        // Check Central Station transfer eligibility in both directions
+        if (
+          ts.phase === "dwell" &&
+          ts.stationId === centralStop.id &&
+          ts.direction === 1 &&
+          centralNorthExitCommit === null
+        ) {
+          centralNorthExitInteraction = world.tram.getInteraction(ps);
+          centralNorthExitCommit = world.tram.canCommitTransfer(
+            "exit",
+            centralStop.id,
+            ps,
+          );
+        }
+        if (
+          ts.phase === "dwell" &&
+          ts.stationId === centralStop.id &&
+          ts.direction === -1 &&
+          centralSouthExitCommit === null
+        ) {
+          centralSouthExitInteraction = world.tram.getInteraction(ps);
+          centralSouthExitCommit = world.tram.canCommitTransfer(
+            "exit",
+            centralStop.id,
+            ps,
           );
         }
 
         // Check reversal at Civic Tower (last stop)
         if (
           ts.phase === "dwell" &&
-          ts.stationId === stops[4].id &&
+          ts.stationId === towerStop.id &&
           !towerReversalChecked
         ) {
           towerReversalChecked = true;
-          towerReversalJump = Math.abs(ts.y - stops[4].y);
+          towerReversalJump = Math.abs(ts.y - towerStop.y);
           dockedExitInteraction = world.tram.getInteraction(ps);
           dockedExitCommit = world.tram.canCommitTransfer(
             "exit",
-            stops[4].id,
+            towerStop.id,
             ps,
           );
         }
 
-        // Stop once we complete return dock at Gateway
-        if (observedStops.length >= 9) break;
+        // Stop once we complete return dock at Gateway (11 visits)
+        if (observedStops.length >= 11) break;
       }
 
       // Check airborne / wrong-mode / out-of-range board rejections at Gateway
       const gwGround = {
-        theta: stops[0].theta,
-        y: stops[0].y,
+        theta: gatewayStop.theta,
+        y: gatewayStop.y,
         height: 0,
         grounded: true,
         traversalMode: "walk",
       };
       const boardAirborne = world.tram.canCommitTransfer(
         "board",
-        stops[0].id,
+        gatewayStop.id,
         { ...gwGround, grounded: false },
       );
-      const boardFar = world.tram.canCommitTransfer("board", stops[0].id, {
+      const boardFar = world.tram.canCommitTransfer("board", gatewayStop.id, {
         ...gwGround,
-        y: stops[0].y + 10,
+        y: gatewayStop.y + 10,
       });
       const boardWrongStation = world.tram.canCommitTransfer(
         "board",
-        stops[1].id,
+        marketStop.id,
         gwGround,
       );
 
-      // Test actual safe ground exit & 4-way ground walking at both endpoints (Tower & Gateway)
+      // Exercise a real board at an earlier stop (Gateway) -> ride -> exit at Central -> walk off pad
+      player.teleport({
+        theta: gatewayStop.theta,
+        y: gatewayStop.y,
+        height: gatewayStop.height,
+        yaw: gatewayStop.yaw,
+      });
+      const preCentralBoardState = step(dt);
+      const centralBoardInteraction = world.tram.getInteraction(preCentralBoardState);
+      const centralBoardCommit = world.tram.canCommitTransfer(
+        "board",
+        gatewayStop.id,
+        preCentralBoardState,
+      );
+      player.attachRide(world.tram);
+      const centralBoardedState = step(dt);
+      let centralRideExitState = null;
+      for (let i = 0; i < maxSteps; i++) {
+        const ps = step(dt);
+        const ts = world.tram.getState({});
+        if (
+          ts.phase === "dwell" &&
+          ts.stationId === centralStop.id &&
+          ts.departureIn > layouts.TRAM_BOARD_WINDOW
+        ) {
+          centralRideExitState = ps;
+          break;
+        }
+      }
+      if (!centralRideExitState) {
+        throw new Error("Tram did not reach Central Station dwell after boarding at Gateway");
+      }
+      const centralRideExitInteraction = world.tram.getInteraction(centralRideExitState);
+      const centralRideExitCommit = world.tram.canCommitTransfer(
+        "exit",
+        centralStop.id,
+        centralRideExitState,
+      );
+      player.teleport({
+        theta: centralStop.theta,
+        y: centralStop.y,
+        height: centralStop.height,
+        yaw: centralStop.yaw,
+      });
+      let centralSettled;
+      for (let k = 0; k < 4; k++) centralSettled = step(dt);
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
+      let centralWalkOff;
+      for (let k = 0; k < 12; k++) centralWalkOff = step(dt);
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyW" }));
+      const centralSettledS =
+        Math.atan2(
+          Math.sin(centralSettled.theta - centralStop.theta),
+          Math.cos(centralSettled.theta - centralStop.theta),
+        ) * layouts.RADIUS;
+      const centralRideExit = {
+        boardKind: centralBoardInteraction?.kind ?? null,
+        boardStationId: centralBoardInteraction?.stationId ?? null,
+        boardCommit: centralBoardCommit,
+        boardedMode: centralBoardedState.traversalMode,
+        boardedHeight: centralBoardedState.height,
+        exitKind: centralRideExitInteraction?.kind ?? null,
+        exitStationId: centralRideExitInteraction?.stationId ?? null,
+        exitCommit: centralRideExitCommit,
+        settledMode: centralSettled.traversalMode,
+        settledHeight: centralSettled.height,
+        settledGrounded: centralSettled.grounded,
+        pushbackDist: Math.hypot(centralSettledS, centralSettled.y - centralStop.y),
+        walkOffDy: centralWalkOff.y - centralSettled.y,
+        walkOffHeight: centralWalkOff.height,
+        walkOffGrounded: centralWalkOff.grounded,
+      };
+
+      // Test actual safe ground exit & 4-way ground walking at endpoints and Central Station
       const safeExitResults = [];
-      for (const stop of [stops[4], stops[0]]) {
+      for (const stop of [towerStop, centralStop, gatewayStop]) {
         player.teleport({
           theta: stop.theta,
           y: stop.y,
@@ -525,10 +661,16 @@ test("fixture proves full both-way route, endpoint reversals without teleport, t
       return {
         observedStops,
         maxStepMoveY,
-        midRouteInteraction,
-        midRouteExitCommit,
+        midRouteNorthSouthInteraction,
+        midRouteNorthSouthExitCommit,
+        midRouteNorthMidInteraction,
+        midRouteNorthMidExitCommit,
         lowDwellBoardInteraction,
         lowDwellBoardCommit,
+        centralNorthExitInteraction,
+        centralNorthExitCommit,
+        centralSouthExitInteraction,
+        centralSouthExitCommit,
         dockedExitInteraction,
         dockedExitCommit,
         towerReversalChecked,
@@ -536,46 +678,76 @@ test("fixture proves full both-way route, endpoint reversals without teleport, t
         boardAirborne,
         boardFar,
         boardWrongStation,
+        centralRideExit,
         safeExitResults,
       };
     });
 
-    // All 9 stop events across full northbound + southbound shuttle cycle
+    // All 11 stop events across full northbound + southbound shuttle cycle
     expect(summary.observedStops.map((s) => s.stationId)).toEqual([
-      TRAM_STOPS[0].id,
-      TRAM_STOPS[1].id,
-      TRAM_STOPS[2].id,
-      TRAM_STOPS[3].id,
-      TRAM_STOPS[4].id,
-      TRAM_STOPS[3].id,
-      TRAM_STOPS[2].id,
-      TRAM_STOPS[1].id,
-      TRAM_STOPS[0].id,
+      "tram-gateway",
+      "tram-market",
+      "tram-glasshouse",
+      "tram-central",
+      "tram-plaza",
+      "tram-tower",
+      "tram-plaza",
+      "tram-central",
+      "tram-glasshouse",
+      "tram-market",
+      "tram-gateway",
     ]);
+    // Central Station direction & next stop in both directions
+    expect(summary.observedStops[3].direction).toBe(1);
+    expect(summary.observedStops[3].nextStationId).toBe("tram-plaza");
+    expect(summary.observedStops[3].y).toBe(0);
+    expect(summary.observedStops[7].direction).toBe(-1);
+    expect(summary.observedStops[7].nextStationId).toBe("tram-glasshouse");
+    expect(summary.observedStops[7].y).toBe(0);
     // Endpoints advertise already-reversed next direction & next stop
-    expect(summary.observedStops[4].direction).toBe(-1);
-    expect(summary.observedStops[4].nextStationId).toBe(TRAM_STOPS[3].id);
-    expect(summary.observedStops[8].direction).toBe(1);
-    expect(summary.observedStops[8].nextStationId).toBe(TRAM_STOPS[1].id);
+    expect(summary.observedStops[5].direction).toBe(-1);
+    expect(summary.observedStops[5].nextStationId).toBe("tram-plaza");
+    expect(summary.observedStops[10].direction).toBe(1);
+    expect(summary.observedStops[10].nextStationId).toBe("tram-market");
 
     // Continuous motion without any teleport jump
     expect(summary.maxStepMoveY).toBeLessThanOrEqual(TRAM_SPEED * 0.05 + 1e-4);
     expect(summary.towerReversalChecked).toBe(true);
     expect(summary.towerReversalJump).toBeLessThan(1e-4);
 
-    // Mid-route exit rejected; <0.5s board window rejected by getInteraction but allowed at commit (>0)
-    expect(summary.midRouteInteraction).toBeNull();
-    expect(summary.midRouteExitCommit).toBe(false);
+    // Mid-route exit rejected on both split legs; <0.5s board window rejected by getInteraction but allowed at commit (>0)
+    expect(summary.midRouteNorthSouthInteraction).toBeNull();
+    expect(summary.midRouteNorthSouthExitCommit).toBe(false);
+    expect(summary.midRouteNorthMidInteraction).toBeNull();
+    expect(summary.midRouteNorthMidExitCommit).toBe(false);
     expect(summary.lowDwellBoardInteraction?.kind).not.toBe("board");
     expect(summary.lowDwellBoardCommit).toBe(true);
+    expect(summary.centralNorthExitInteraction?.kind).toBe("exit");
+    expect(summary.centralNorthExitCommit).toBe(true);
+    expect(summary.centralSouthExitInteraction?.kind).toBe("exit");
+    expect(summary.centralSouthExitCommit).toBe(true);
     expect(summary.dockedExitInteraction?.kind).toBe("exit");
     expect(summary.dockedExitCommit).toBe(true);
     expect(summary.boardAirborne).toBe(false);
     expect(summary.boardFar).toBe(false);
     expect(summary.boardWrongStation).toBe(false);
-
     // Each exit has the authored 1m clear radius; eastward walking then meets
     // the station mast rather than passing through it.
+    expect(summary.centralRideExit.boardKind).toBe("board");
+    expect(summary.centralRideExit.boardStationId).toBe("tram-gateway");
+    expect(summary.centralRideExit.boardCommit).toBe(true);
+    expect(summary.centralRideExit.boardedMode).toBe("tram");
+    expect(summary.centralRideExit.boardedHeight).toBe(TRAM_HEIGHT);
+    expect(summary.centralRideExit.exitKind).toBe("exit");
+    expect(summary.centralRideExit.exitStationId).toBe("tram-central");
+    expect(summary.centralRideExit.exitCommit).toBe(true);
+    expect(summary.centralRideExit.settledMode).toBe("walk");
+    expect(summary.centralRideExit.settledHeight).toBe(0);
+    expect(summary.centralRideExit.settledGrounded).toBe(true);
+    expect(summary.centralRideExit.pushbackDist).toBeLessThan(0.05);
+    expect(summary.centralRideExit.walkOffDy).toBeGreaterThan(2.5);
+    expect(summary.centralRideExit.walkOffHeight).toBe(0);
+    expect(summary.centralRideExit.walkOffGrounded).toBe(true);
     for (const exitRes of summary.safeExitResults) {
       expect(exitRes.settledMode).toBe("walk");
       expect(exitRes.settledHeight).toBe(0);
@@ -697,13 +869,20 @@ test("fixture proves raised undersides, car corridor, 1m station clear zones, ba
       clearance.staticReport.raisedUnderside.platformGroundBlockers,
     ).toEqual([]);
 
-    // 1m station clear zones & Market sign / Civic lamp clearance
+    // 1m station clear zones for all 6 stops (including Central Station) & Market sign / Civic lamp clearance
+    expect(clearance.staticReport.stationClearZones.map((cz) => cz.id)).toEqual([
+      "tram-gateway",
+      "tram-market",
+      "tram-glasshouse",
+      "tram-central",
+      "tram-plaza",
+      "tram-tower",
+    ]);
     for (const cz of clearance.staticReport.stationClearZones) {
       expect(cz.obstacleBlockers, `${cz.id} obstacle blockers`).toEqual([]);
       expect(cz.meshBlockers, `${cz.id} mesh blockers`).toEqual([]);
     }
     expect(clearance.staticReport.propTramCollisions).toEqual([]);
-
     // Physical walks under rail, under elevated platforms, and at ground pads
     for (const walk of clearance.physicalWalks) {
       expect(walk.underRailEndY, `${walk.id} under rail`).toBeGreaterThan(3.5);
@@ -775,22 +954,24 @@ test("fixture proves cargo and job eligibility stay intact while riding and afte
         syntheticTramAtPickup,
       );
 
-      // 2. Step until tram docks at Market Square (TRAM_STOPS[1])
+      // 2. Step until tram docks at Market Square
+      const marketStop = layouts.TRAM_STOPS.find((stop) => stop.id === "tram-market");
+      const glasshouseStop = layouts.TRAM_STOPS.find((stop) => stop.id === "tram-glasshouse");
       for (
         let i = 0;
         i < maxWaitSteps &&
-        world.tram.getState({}).stationId !== layouts.TRAM_STOPS[1].id;
+        world.tram.getState({}).stationId !== marketStop.id;
         i++
       ) {
         s = step(dt);
       }
-      if (world.tram.getState({}).stationId !== layouts.TRAM_STOPS[1].id) {
+      if (world.tram.getState({}).stationId !== marketStop.id) {
         throw new Error("Tram did not reach Market Square within 180 simulation seconds");
       }
 
       player.teleport({
-        theta: layouts.TRAM_STOPS[1].theta,
-        y: layouts.TRAM_STOPS[1].y,
+        theta: marketStop.theta,
+        y: marketStop.y,
         height: 0,
       });
       s = step(dt);
@@ -810,7 +991,7 @@ test("fixture proves cargo and job eligibility stay intact while riding and afte
       for (
         let i = 0;
         i < maxWaitSteps &&
-        world.tram.getState({}).stationId !== layouts.TRAM_STOPS[2].id;
+        world.tram.getState({}).stationId !== glasshouseStop.id;
         i++
       ) {
         s = step(dt);
@@ -826,7 +1007,7 @@ test("fixture proves cargo and job eligibility stay intact while riding and afte
           getCityLift(s) ||
           getSunlineTransfer(s);
       }
-      if (world.tram.getState({}).stationId !== layouts.TRAM_STOPS[2].id) {
+      if (world.tram.getState({}).stationId !== glasshouseStop.id) {
         throw new Error("Tram did not reach Glasshouse 01 within 180 simulation seconds");
       }
       render();
@@ -834,14 +1015,12 @@ test("fixture proves cargo and job eligibility stay intact while riding and afte
       const phaseAtGlasshouseStop = world.delivery.getPhase();
 
       // 4. Disembark at Glasshouse stop and complete delivery at Glasshouse 01 dropoff
-      const glasshouseStop = layouts.TRAM_STOPS[2];
       player.teleport({
         theta: glasshouseStop.theta,
         y: glasshouseStop.y,
         height: glasshouseStop.height,
         yaw: glasshouseStop.yaw,
       });
-      s = step(dt);
 
       // Position at the receiving desk for this controlled-fixture delivery check.
       player.teleport({
@@ -951,8 +1130,8 @@ test("native production app supports E boarding, short next-stop trip, free look
     await expect(page.locator("#pause")).toBeVisible();
 
     const pickupLongM = Math.round(DELIVERY_STATIONS.pickup.y + LENGTH / 2);
-    const marketLongM = Math.round(TRAM_STOPS[1].y + LENGTH / 2);
-    const glasshouseLongM = Math.round(TRAM_STOPS[2].y + LENGTH / 2);
+    const marketLongM = Math.round(stopById("tram-market").y + LENGTH / 2);
+    const glasshouseLongM = Math.round(stopById("tram-glasshouse").y + LENGTH / 2);
 
     await test.step("Inspect tram route on map using G and select delivery job for live waypoint", async () => {
       await page.keyboard.press("KeyG");
