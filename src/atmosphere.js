@@ -321,7 +321,7 @@ export function applyAtmosphere(scene, district, terrain, obstacles) {
   // Covers both authored neighborhoods, including Meridian's Civic Tower.
   sunLight.shadow.camera.left = -165;
   sunLight.shadow.camera.right = 165;
-  sunLight.shadow.camera.top = 580;
+  sunLight.shadow.camera.top = 700;
   sunLight.shadow.camera.bottom = -580;
   sunLight.shadow.camera.near = 250;
   sunLight.shadow.camera.far = 900;

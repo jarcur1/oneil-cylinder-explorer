@@ -866,6 +866,22 @@ test("fixture proves raised undersides, car corridor, 1m station clear zones, ba
       [],
     );
     expect(
+      clearance.staticReport.raisedUnderside.railMedianBeds.length,
+    ).toBeGreaterThan(0);
+    for (const bed of clearance.staticReport.raisedUnderside.railMedianBeds) {
+      expect(bed.top, `${bed.id} top <= 0.45 m`).toBeLessThanOrEqual(0.45);
+    }
+    for (const tree of clearance.staticReport.raisedUnderside.railMedianBedTrees) {
+      expect(tree.top, `median-bed tree in ${tree.bedId} top <= 4.0 m`).toBeLessThanOrEqual(4.0);
+    }
+    for (const lane of clearance.staticReport.raisedUnderside.medianBedWalkLanes) {
+      expect(lane.westLaneWidth, `${lane.id} west walk lane >= 2 m`).toBeGreaterThanOrEqual(2.0);
+      expect(lane.eastLaneWidth, `${lane.id} east walk lane >= 2 m`).toBeGreaterThanOrEqual(2.0);
+    }
+    expect(
+      clearance.staticReport.raisedUnderside.medianBedCrossingOverlaps,
+    ).toEqual([]);
+    expect(
       clearance.staticReport.raisedUnderside.platformGroundBlockers,
     ).toEqual([]);
 

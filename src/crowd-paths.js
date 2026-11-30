@@ -5,6 +5,10 @@ import {
 } from "./habitat.js";
 import { TRAM_STOPS } from "./tram-layout.js";
 import { MIDTOWN_LAYOUT } from "./midtown-layout.js";
+import { RESIDENTIAL_LAYOUTS } from "./residential-layouts.js";
+
+export const RESIDENTIAL_DISTRICTS = Object.freeze(RESIDENTIAL_LAYOUTS.map((l) => l.id));
+export const DISTRICTS = Object.freeze(["meridian", "greenway", "midtown", ...RESIDENTIAL_DISTRICTS]);
 
 // Authored pedestrian street networks for Meridian Civic District and Greenway Commons.
 // All coordinates are in WORLD cylindrical arc metres (s = theta * RADIUS) and WORLD y.
@@ -541,6 +545,169 @@ function buildMidtownNetwork() {
 const MIDTOWN_NETWORK = buildMidtownNetwork();
 RAW_NODES.push(...MIDTOWN_NETWORK.nodes);
 
+function buildResidentialNetwork(layout) {
+  const district = layout.id;
+  const rawById = new Map(layout.walkNodes.map((n) => [n.id, n]));
+  const rawAdj = new Map(layout.walkNodes.map((n) => [n.id, []]));
+  for (const [a, b] of layout.walkEdges) {
+    if (!rawById.has(a) || !rawById.has(b)) continue;
+    rawAdj.get(a).push(b);
+    rawAdj.get(b).push(a);
+  }
+
+  const resNodes = [];
+  const emittedIds = new Set();
+  const routingIds = new Set();
+  const canonicalId = new Map();
+  const routingByCoord = new Map();
+
+  for (const n of layout.walkNodes) {
+    if (n.role === "link" || n.role === "porch" || n.role === "garden") continue;
+    if (n.role === "door") {
+      canonicalId.set(n.id, n.id);
+      resNodes.push(
+        makeNode(n.id, district, n.s, n.y, "door", {
+          buildingId: n.buildingId ?? null,
+          residentialRole: "door",
+        }),
+      );
+      emittedIds.add(n.id);
+    } else {
+      const coordKey = `${Math.round(n.s * 100)},${Math.round(n.y * 100)}`;
+      if (routingByCoord.has(coordKey)) {
+        canonicalId.set(n.id, routingByCoord.get(coordKey));
+        continue;
+      }
+      routingByCoord.set(coordKey, n.id);
+      canonicalId.set(n.id, n.id);
+      resNodes.push(
+        makeNode(n.id, district, n.s, n.y, "junction", {
+          residentialRole: n.role,
+        }),
+      );
+      emittedIds.add(n.id);
+      routingIds.add(n.id);
+    }
+  }
+
+  const resEdges = [];
+  const edgeSeen = new Set();
+  let edgeIdx = 0;
+  for (const [rawA, rawB] of layout.walkEdges) {
+    const a = canonicalId.get(rawA);
+    const b = canonicalId.get(rawB);
+    if (!a || !b || a === b || !emittedIds.has(a) || !emittedIds.has(b)) continue;
+    const key = a < b ? `${a}|${b}` : `${b}|${a}`;
+    if (edgeSeen.has(key)) continue;
+    edgeSeen.add(key);
+    const roleA = rawById.get(a).role;
+    const roleB = rawById.get(b).role;
+    const isDoor = roleA === "door" || roleB === "door";
+    const isGate = roleA === "gate" || roleB === "gate";
+    resEdges.push({
+      id: `${district}-e-${edgeIdx++}`,
+      fromId: a,
+      toId: b,
+      width: isDoor || isGate ? 0.7 : 1.6,
+      kind: isDoor ? "door" : "lane",
+    });
+  }
+
+  function findAnchorRoutingId(startId) {
+    const mapped = canonicalId.get(startId);
+    if (mapped && routingIds.has(mapped)) return mapped;
+    const visited = new Set([startId]);
+    const queue = [startId];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      for (const next of rawAdj.get(cur) ?? []) {
+        if (visited.has(next)) continue;
+        const nextMapped = canonicalId.get(next);
+        if (nextMapped && routingIds.has(nextMapped)) return nextMapped;
+        visited.add(next);
+        queue.push(next);
+      }
+    }
+    return null;
+  }
+
+  const resSpots = [];
+  let porchIdx = 0;
+  let gateIdx = 0;
+  let playIdx = 0;
+  let gardenIdx = 0;
+
+  for (const n of layout.walkNodes) {
+    if (n.role === "porch") {
+      const anchorId = findAnchorRoutingId(n.id);
+      if (!anchorId) continue;
+      const anchor = rawById.get(anchorId);
+      const heading = Math.atan2(anchor.s - n.s, anchor.y - n.y);
+      resSpots.push({
+        id: `${district}-porch-${porchIdx++}`,
+        district,
+        kind: "bench",
+        s: n.s,
+        y: n.y,
+        heading,
+        nodeId: anchorId,
+        extra: { residentialRole: "porch" },
+      });
+    } else if (n.role === "gate") {
+      const anchorId = canonicalId.get(n.id) ?? n.id;
+      const neighbors = (rawAdj.get(n.id) ?? [])
+        .map((id) => canonicalId.get(id))
+        .filter((id) => id && id !== anchorId && routingIds.has(id));
+      const ref = neighbors.length > 0 ? rawById.get(neighbors[0]) : null;
+      const heading = ref ? Math.atan2(ref.s - n.s, ref.y - n.y) : 0;
+      resSpots.push({
+        id: `${district}-gate-${gateIdx++}`,
+        district,
+        kind: "chat",
+        s: n.s,
+        y: n.y,
+        heading,
+        nodeId: anchorId,
+        extra: { residentialRole: "gate" },
+      });
+    } else if (n.role === "play") {
+      const anchorId = canonicalId.get(n.id) ?? n.id;
+      resSpots.push({
+        id: `${district}-play-${playIdx++}`,
+        district,
+        kind: "play",
+        s: n.s,
+        y: n.y,
+        heading: 0,
+        nodeId: anchorId,
+        extra: { residentialRole: "play" },
+      });
+    } else if (n.role === "garden") {
+      const anchorId = findAnchorRoutingId(n.id);
+      if (!anchorId) continue;
+      const anchor = rawById.get(anchorId);
+      const heading = Math.atan2(anchor.s - n.s, anchor.y - n.y);
+      resSpots.push({
+        id: `${district}-garden-${gardenIdx++}`,
+        district,
+        kind: "garden",
+        s: n.s,
+        y: n.y,
+        heading,
+        nodeId: anchorId,
+        extra: { residentialRole: "garden" },
+      });
+    }
+  }
+
+  return { nodes: resNodes, edges: resEdges, spots: resSpots };
+}
+
+const RESIDENTIAL_NETWORKS = RESIDENTIAL_LAYOUTS.map((layout) => buildResidentialNetwork(layout));
+for (const net of RESIDENTIAL_NETWORKS) {
+  RAW_NODES.push(...net.nodes);
+}
+
 export const nodes = Object.freeze(RAW_NODES);
 export const portals = Object.freeze(RAW_NODES.filter((node) => node.portal));
 export const routingNodes = Object.freeze(RAW_NODES.filter((node) => !node.portal));
@@ -689,6 +856,9 @@ const RAW_EDGES = [
   makeEdge("ge-canal-1", "g-canal-south", "g-canal-mid", 2.0, "jog"),
   makeEdge("ge-canal-2", "g-canal-mid", "g-canal-north", 2.0, "jog"),
   ...MIDTOWN_NETWORK.edges.map((e) => makeEdge(e.id, e.fromId, e.toId, e.width, e.kind)),
+  ...RESIDENTIAL_NETWORKS.flatMap((net) =>
+    net.edges.map((e) => makeEdge(e.id, e.fromId, e.toId, e.width, e.kind)),
+  ),
 ];
 export const edges = Object.freeze(RAW_EDGES);
 
@@ -826,6 +996,9 @@ const RAW_SPOTS = [
     stopId: "tram-glasshouse",
   }),
   ...MIDTOWN_NETWORK.spots.map((sp) => makeSpot(sp.id, "midtown", sp.kind, sp.s, sp.y, sp.heading, sp.nodeId, sp.extra)),
+  ...RESIDENTIAL_NETWORKS.flatMap((net) =>
+    net.spots.map((sp) => makeSpot(sp.id, sp.district, sp.kind, sp.s, sp.y, sp.heading, sp.nodeId, sp.extra)),
+  ),
 ];
 export const spots = Object.freeze(RAW_SPOTS);
 

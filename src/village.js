@@ -312,7 +312,7 @@ export function createVillage(parent) {
   addSurfacePatch(parent, mats.crosslaneStone, 26.0, -246.0, 18.0, 6.0, 0.062);
 
   // Connect the farm's north lane to the promenade and orchard steps.
-  addSurfacePatch(parent, mats.crosslaneStone, -11.5, -174.0, 93.0, 6.0, 0.062);
+  addSurfacePatch(parent, mats.crosslaneStone, -25.5, -174.0, 121.0, 6.0, 0.062);
 
   // North-South approach path from crosslane y=-174 north into the overlook stairs (y=-162.6)
   addSurfacePatch(parent, mats.crosslaneStone, -58.0, -168.0, 6.0, 12.0, 0.064);
@@ -1313,11 +1313,18 @@ export function createVillage(parent) {
   if (appleIdx > 0) parent.add(appleMesh);
   if (citrusIdx > 0) parent.add(citrusMesh);
 
-  // Low wooden orchard perimeter post & rail fence along outer edge
-  for (let fy = -193; fy <= -165; fy += 4) {
+  // Low wooden orchard perimeter post & rail fence along outer edge,
+  // with an authored 6 m opening at y = -177..-171 for the Orchard Row connector.
+  for (let fy = -193; fy <= -181; fy += 4) {
     addSurfaceBox(parent, mats.woodDark, -80.0, fy, 0.15, 0.15, 0.9, 0);
     addSurfaceBox(parent, mats.woodDark, -80.0, fy + 2, 0.08, 4.0, 0.08, 0.75);
   }
+  addSurfaceBox(parent, mats.woodDark, -80.0, -177, 0.15, 0.15, 0.9, 0);
+  for (let fy = -171; fy <= -168; fy += 3) {
+    addSurfaceBox(parent, mats.woodDark, -80.0, fy, 0.15, 0.15, 0.9, 0);
+    addSurfaceBox(parent, mats.woodDark, -80.0, fy + 1.5, 0.08, 3.0, 0.08, 0.75);
+  }
+  addSurfaceBox(parent, mats.woodDark, -80.0, -165, 0.15, 0.15, 0.9, 0);
 
   // ==========================================
   // 7. DIRECTIONAL WORLD SIGNS

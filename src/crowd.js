@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RADIUS } from "./habitat.js";
 import { wrappedDeltaTheta } from "./cylinder-math.js";
-import { nodes, edges, spots, JOG_LOOPS } from "./crowd-paths.js";
+import { nodes, edges, spots, JOG_LOOPS, DISTRICTS, RESIDENTIAL_DISTRICTS } from "./crowd-paths.js";
 
 // =============================================================================
 // Instanced Low-Poly Pedestrian Crowd System (Meridian, Greenway & Midtown)
@@ -205,8 +205,16 @@ for (let eIdx = 0; eIdx < edges.length; eIdx++) {
   adj[b].push({ edgeIdx: eIdx, next: a, length: edge.length, width: edge.width });
 }
 
+const RESIDENTIAL_SET = new Set(RESIDENTIAL_DISTRICTS);
+const RESIDENTIAL_DEFAULT_COUNTS = Object.freeze({
+  "orchard-row": 8,
+  "canal-terraces": 8,
+  "vesper-gardens": 10,
+  "vesper-mews": 8,
+});
+
 const DISTRICT_DATA = {};
-for (const district of ["meridian", "greenway", "midtown"]) {
+for (const district of DISTRICTS) {
   const doorNodes = [];
   const stopNodes = [];
   const transitionNodes = [];
@@ -227,6 +235,8 @@ for (const district of ["meridian", "greenway", "midtown"]) {
   const benchSpots = [];
   const chatSpots = [];
   const tramSpots = [];
+  const playSpots = [];
+  const gardenSpots = [];
   for (let i = 0; i < spots.length; i++) {
     const sp = spots[i];
     if (sp.district !== district) continue;
@@ -240,6 +250,8 @@ for (const district of ["meridian", "greenway", "midtown"]) {
     if (sp.kind === "bench") benchSpots.push(entry);
     else if (sp.kind === "chat") chatSpots.push(entry);
     else if (sp.kind === "tram") tramSpots.push(entry);
+    else if (sp.kind === "play") playSpots.push(entry);
+    else if (sp.kind === "garden") gardenSpots.push(entry);
   }
   const jogLoopIndices = (JOG_LOOPS[district] ?? [])
     .map((id) => nodeIndexById.get(id))
@@ -252,6 +264,8 @@ for (const district of ["meridian", "greenway", "midtown"]) {
     benchSpots,
     chatSpots,
     tramSpots,
+    playSpots,
+    gardenSpots,
     jogLoopIndices,
   };
 }
@@ -365,6 +379,41 @@ function buildArchetypePlan(count, district) {
   // Exact canonical breakdown for 55 Meridian, 35 Greenway, and scaled urban mix for Midtown (30).
   const plan = [];
   if (count <= 0) return plan;
+
+  if (RESIDENTIAL_SET.has(district)) {
+    let rem = count;
+    if (rem >= 2) {
+      plan.push({ archetype: "parent", groupKind: "family", slot: 0, groupSlotCount: 2 });
+      plan.push({ archetype: "child", groupKind: "family", slot: 1, groupSlotCount: 2 });
+      rem -= 2;
+    }
+    if (rem >= 1) {
+      plan.push({ archetype: "sitter", groupKind: "solo", slot: 0, groupSlotCount: 1 });
+      rem -= 1;
+    }
+    if (rem >= 2) {
+      plan.push({ archetype: "chat", groupKind: "chat", slot: 0, groupSlotCount: 2, chatGroupIdx: 0 });
+      plan.push({ archetype: "chat", groupKind: "chat", slot: 1, groupSlotCount: 2, chatGroupIdx: 0 });
+      rem -= 2;
+    }
+    if (rem >= 1) {
+      plan.push({ archetype: "dog_walker", groupKind: "solo", slot: 0, groupSlotCount: 1 });
+      rem -= 1;
+    }
+    if (rem >= 1) {
+      plan.push({ archetype: "walker", groupKind: "solo", slot: 0, groupSlotCount: 1, isGardener: true });
+      rem -= 1;
+    }
+    if (rem >= 3) {
+      plan.push({ archetype: "pair", groupKind: "pair", slot: 0, groupSlotCount: 2 });
+      plan.push({ archetype: "pair", groupKind: "pair", slot: 1, groupSlotCount: 2 });
+      rem -= 2;
+    }
+    for (let i = 0; i < rem; i++) {
+      plan.push({ archetype: "walker", groupKind: "solo", slot: 0, groupSlotCount: 1 });
+    }
+    return plan;
+  }
 
   const isUrban = district === "meridian" || district === "midtown";
   const scale = count / (isUrban ? 55 : 35);
@@ -496,9 +545,10 @@ function buildSchedule(archetype, index, rng) {
 
 export function createCrowd(parent, options = {}) {
   const seed = options.seed ?? 0xc0ffee51;
-  const meridianCount = options.meridianCount ?? 55;
-  const greenwayCount = options.greenwayCount ?? 35;
+  const meridianCount = options.meridianCount ?? 50;
+  const greenwayCount = options.greenwayCount ?? 30;
   const midtownCount = options.midtownCount ?? 30;
+  const residentialCounts = options.residentialCounts ?? {};
   const initialHour = normalizeHour(options.initialHour ?? 12.0);
   const rng = createRng(seed);
 
@@ -836,6 +886,7 @@ export function createCrowd(parent, options = {}) {
         agent.speed = agent.baseSpeed;
       }
 
+      agent.isGardener = Boolean(spec.isGardener);
       agents.push(agent);
     }
   }
@@ -843,6 +894,10 @@ export function createCrowd(parent, options = {}) {
   createDistrictAgents("meridian", meridianCount);
   createDistrictAgents("greenway", greenwayCount);
   createDistrictAgents("midtown", midtownCount);
+  for (const district of RESIDENTIAL_DISTRICTS) {
+    const resCount = residentialCounts[district] ?? RESIDENTIAL_DEFAULT_COUNTS[district] ?? 8;
+    createDistrictAgents(district, resCount);
+  }
   const totalAgents = agents.length;
   const totalDogs = dogIndexCounter;
 
@@ -1068,6 +1123,32 @@ export function createCrowd(parent, options = {}) {
       }
     }
 
+    if (agent.archetype === "parent" && dData.playSpots.length > 0 && agent.legsRemaining <= 0) {
+      const entry = dData.playSpots[Math.floor(rng() * dData.playSpots.length)];
+      agent.targetSpotEntry = entry;
+      if (agent.currentNodeIndex === entry.nodeIdx) {
+        beginSpotApproach(agent, entry);
+        return;
+      }
+      if (planPathBetween(agent, agent.currentNodeIndex, entry.nodeIdx) && agent.pathLen > 0) {
+        startEdge(agent, agent.currentNodeIndex, agent.pathNodes[agent.pathCursor++]);
+        return;
+      }
+    }
+
+    if (agent.isGardener && dData.gardenSpots.length > 0 && agent.legsRemaining <= 0) {
+      const entry = dData.gardenSpots[Math.floor(rng() * dData.gardenSpots.length)];
+      agent.targetSpotEntry = entry;
+      if (agent.currentNodeIndex === entry.nodeIdx) {
+        beginSpotApproach(agent, entry);
+        return;
+      }
+      if (planPathBetween(agent, agent.currentNodeIndex, entry.nodeIdx) && agent.pathLen > 0) {
+        startEdge(agent, agent.currentNodeIndex, agent.pathNodes[agent.pathCursor++]);
+        return;
+      }
+    }
+
     const nextIdx = pickNextRandomNeighbor(agent);
     startEdge(agent, agent.currentNodeIndex, nextIdx);
   }
@@ -1095,7 +1176,7 @@ export function createCrowd(parent, options = {}) {
     agent.portalFade = 1;
     agent.spotOriginS = agent.s;
     agent.spotOriginY = agent.y;
-    if (entry.spot.kind === "bench") {
+    if (entry.spot.kind === "bench" && entry.spot.residentialRole !== "porch") {
       // 3-stage clean front approach: align Y along street, shift S to bench front, step to seat
       agent.spotStage = 0;
       agent.spotDestS = nodes[entry.nodeIdx].s;
@@ -1117,7 +1198,7 @@ export function createCrowd(parent, options = {}) {
     agent.state = "from_spot";
     agent.spotOriginS = agent.s;
     agent.spotOriginY = agent.y;
-    if (entry.spot.kind === "bench") {
+    if (entry.spot.kind === "bench" && entry.spot.residentialRole !== "porch") {
       agent.spotStage = 2; // reverse: step forward to approach front -> shift S to node -> align Y to node
       agent.spotDestS = entry.approachS;
       agent.spotDestY = entry.approachY;
@@ -1321,6 +1402,28 @@ export function createCrowd(parent, options = {}) {
       agent.sitBlend = 0;
       agent.gaitWeight = 0;
       agent.dwellDuration = 15 + rng() * 15;
+      agent.dwellTimer = rng() * agent.dwellDuration;
+      continue;
+    }
+
+    if (agent.isGardener && dData.gardenSpots.length > 0 && rng() < 0.75) {
+      const entry = dData.gardenSpots[i % dData.gardenSpots.length];
+      agent.targetSpotEntry = entry;
+      agent.currentNodeIndex = entry.nodeIdx;
+      agent.currentNodeId = nodes[entry.nodeIdx].id;
+      agent.nextNodeIndex = entry.nodeIdx;
+      agent.state = "dwelling";
+      agent.s = entry.spot.s;
+      agent.y = entry.spot.y;
+      agent.baseS = entry.spot.s;
+      agent.baseY = entry.spot.y;
+      agent.offsetS = 0;
+      agent.offsetY = 0;
+      agent.heading = entry.spot.heading;
+      agent.targetHeading = entry.spot.heading;
+      agent.sitBlend = 0;
+      agent.gaitWeight = 0;
+      agent.dwellDuration = 16 + rng() * 18;
       agent.dwellTimer = rng() * agent.dwellDuration;
       continue;
     }
@@ -1675,7 +1778,9 @@ export function createCrowd(parent, options = {}) {
           arrivedIdx === agent.targetSpotEntry.nodeIdx &&
           (agent.archetype === "sitter" ||
             agent.archetype === "chat" ||
-            agent.archetype === "tram_waiter")
+            agent.archetype === "tram_waiter" ||
+            agent.archetype === "parent" ||
+            agent.isGardener)
         ) {
           beginSpotApproach(agent, agent.targetSpotEntry);
           return;
@@ -2052,6 +2157,11 @@ export function createCrowd(parent, options = {}) {
           const check = 0.5 + 0.5 * Math.sin(clock * 0.9 + a.index);
           armPitch = 0.2 * check;
           elbowBend = 0.85 * check;
+        } else if (a.state === "dwelling" && a.isGardener) {
+          // Gentle garden-tending idle pose
+          const tend = 0.5 + 0.5 * Math.sin(clock * 1.3 + a.index + side * 0.9);
+          armPitch = 0.28 + 0.18 * tend;
+          elbowBend = 0.45 + 0.25 * tend;
         } else if (a.hasDog && !isLeft) {
           // Right hand holds dog leash gently forward
           armPitch = 0.34;

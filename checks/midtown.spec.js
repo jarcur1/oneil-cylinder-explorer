@@ -52,11 +52,11 @@ test("Midtown draw-call budget, building collision, avenue & Foundry Square walk
     f.player.getState(blockedState);
     const blockedS = Math.atan2(Math.sin(blockedState.theta), Math.cos(blockedState.theta)) * RADIUS;
 
-    // 2. Walk the entire Line 01 avenue (s = 0) from Greenway north edge to Meridian south edge
+    // 2. Walk the entire Line 01 avenue (west promenade lane s = -3.2, clear of s = 0 median beds & s = -5.2 columns)
     const greenwayNorthY = DISTRICT_BOUNDS.maxY;
     const meridianSouthY = CITY_BOUNDS.minY;
     f.player.teleport({
-      theta: 0,
+      theta: -3.2 / RADIUS,
       y: greenwayNorthY,
       height: 0,
       yaw: 0, // +y (North)
@@ -95,7 +95,7 @@ test("Midtown draw-call budget, building collision, avenue & Foundry Square walk
       window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyW" }));
     };
 
-    f.player.teleport({ theta: 0, y: 0, height: 0, yaw: 0 });
+    f.player.teleport({ theta: -3.2 / RADIUS, y: 0, height: 0, yaw: 0 });
     f.player.getState(avenueState);
     walkLeg(0, (st) => st.y >= 60);
     walkLeg(Math.PI / 2, (st) => Math.atan2(Math.sin(st.theta), Math.cos(st.theta)) * RADIUS >= 87);
@@ -126,7 +126,7 @@ test("Midtown draw-call budget, building collision, avenue & Foundry Square walk
   });
 
   console.log("Midtown color-pass draw calls:", inspection.drawCalls, inspection.meshNames);
-  expect(inspection.drawCalls).toBeLessThanOrEqual(32);
+  expect(inspection.drawCalls).toBeLessThanOrEqual(30);
   expect(inspection.drawCalls).toBeGreaterThanOrEqual(15);
   expect(inspection.castNames.length).toBeGreaterThan(0);
   expect(inspection.castNames.every((n) => n.startsWith("midtown_podium_") || n.startsWith("midtown_roof_") || n.startsWith("midtown_facade_"))).toBe(true);
@@ -137,16 +137,70 @@ test("Midtown draw-call budget, building collision, avenue & Foundry Square walk
   expect(inspection.blockedS).toBeLessThan(inspection.podiumSMin);
   expect(inspection.blockedS).toBeGreaterThan(inspection.podiumSMin - 1.0);
 
-  // Avenue walk from Greenway north edge (-330) to Meridian south edge (+375) along s=0
+  // Avenue walk from Greenway north edge (-330) to Meridian south edge (+375) along s=-3.2 promenade lane
   expect(inspection.avenueEndY).toBeGreaterThanOrEqual(inspection.avenueTargetY);
-  expect(Math.abs(inspection.avenueS)).toBeLessThan(0.5);
-
+  expect(Math.abs(inspection.avenueS - -3.2)).toBeLessThan(0.5);
   // Foundry Square reachable within landmark discovery radius
   expect(inspection.foundryEndS).toBeGreaterThanOrEqual(67);
   expect(inspection.foundryEndS).toBeLessThanOrEqual(113);
   expect(inspection.foundryEndY).toBeGreaterThanOrEqual(67);
   expect(inspection.foundryEndY).toBeLessThanOrEqual(113);
   expect(inspection.foundryDist).toBeLessThan(inspection.foundryRadius);
+
+  // Verify Central Station clear zone and every Midtown crowd edge stay clear of new props & median beds
+  const clearance = await page.evaluate(async () => {
+    const { MIDTOWN_LAYOUT } = await import("/src/midtown-layout.js");
+    const { collectCityBlockObstacles } = await import("/src/city-block-kit.js");
+    const { nodes, edges } = await import("/src/crowd-paths.js");
+    const { RADIUS } = window.__worldFixture.layouts;
+    const pad = MIDTOWN_LAYOUT.stationPad;
+    const obstacles = collectCityBlockObstacles(MIDTOWN_LAYOUT);
+    const padHits = [];
+    for (const obs of obstacles) {
+      const os = obs.theta * RADIUS;
+      if (
+        os + obs.width * 0.5 > pad.s - 1 &&
+        os - obs.width * 0.5 < pad.s + 1 &&
+        obs.y + obs.depth * 0.5 > pad.y - 1 &&
+        obs.y - obs.depth * 0.5 < pad.y + 1
+      ) {
+        padHits.push({ os, y: obs.y });
+      }
+    }
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+    const midtownEdges = edges.filter((e) => {
+      const a = nodeById.get(e.fromId);
+      const b = nodeById.get(e.toId);
+      return a && b && a.district === "midtown" && b.district === "midtown";
+    });
+    const edgeHits = [];
+    for (const edge of midtownEdges) {
+      const a = nodeById.get(edge.fromId);
+      const b = nodeById.get(edge.toId);
+      const steps = Math.max(4, Math.ceil(Math.hypot(b.s - a.s, b.y - a.y) / 1.0));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const ps = a.s + (b.s - a.s) * t;
+        const py = a.y + (b.y - a.y) * t;
+        for (const obs of obstacles) {
+          if (obs.base > 1.8) continue;
+          const os = obs.theta * RADIUS;
+          if (
+            Math.abs(ps - os) < obs.width * 0.5 + 0.15 &&
+            Math.abs(py - obs.y) < obs.depth * 0.5 + 0.15
+          ) {
+            edgeHits.push({ edge: edge.id, ps, py, os, oy: obs.y });
+            break;
+          }
+        }
+        if (edgeHits.length >= 5) break;
+      }
+      if (edgeHits.length >= 5) break;
+    }
+    return { padHits, edgeHits };
+  });
+  expect(clearance.padHits).toEqual([]);
+  expect(clearance.edgeHits).toEqual([]);
 
   // Day street screenshot (12:00)
   await page.evaluate(async () => {
@@ -206,6 +260,57 @@ test("Midtown draw-call budget, building collision, avenue & Foundry Square walk
     f.render();
   });
   await page.screenshot({ path: testInfo.outputPath("midtown-overview.png") });
+
+  // Street-level avenue day shot (showing banded stone setts, planted median beds + trees, awnings, facade warmth)
+  await page.evaluate(async () => {
+    const f = window.__worldFixture;
+    const { RADIUS } = f.layouts;
+    const { surfacePos, surfaceUp } = await import("/src/surface.js");
+    f.world.clock.setHour(12);
+    f.world.update(0, 0, null);
+    f.camera.layers.set(0);
+    f.camera.position.copy(surfacePos(-3.6 / RADIUS, 20, 1.7));
+    f.camera.up.copy(surfaceUp(-3.6 / RADIUS));
+    f.camera.lookAt(surfacePos(1.5 / RADIUS, 62, 3.2));
+    f.camera.updateMatrixWorld();
+    f.render();
+  });
+  await page.screenshot({ path: testInfo.outputPath("midtown-avenue-day.png") });
+
+  // Street-level avenue night shot (23:00)
+  await page.evaluate(async () => {
+    const f = window.__worldFixture;
+    const { RADIUS } = f.layouts;
+    const { surfacePos, surfaceUp } = await import("/src/surface.js");
+    f.world.clock.setHour(23);
+    f.world.update(0, 0, null);
+    f.camera.layers.set(0);
+    f.camera.position.copy(surfacePos(-3.6 / RADIUS, 20, 1.7));
+    f.camera.up.copy(surfaceUp(-3.6 / RADIUS));
+    f.camera.lookAt(surfacePos(1.5 / RADIUS, 62, 3.2));
+    f.camera.updateMatrixWorld();
+    f.render();
+  });
+  await page.screenshot({ path: testInfo.outputPath("midtown-avenue-night.png") });
+
+  // Café terrace close-up (daylight)
+  await page.evaluate(async () => {
+    const f = window.__worldFixture;
+    const { RADIUS } = f.layouts;
+    const { surfacePos, surfaceUp } = await import("/src/surface.js");
+    const { MIDTOWN_LAYOUT } = await import("/src/midtown-layout.js");
+    const cafe = MIDTOWN_LAYOUT.props.find((p) => p.kind === "cafe-table" && p.s > 0 && p.y > 0) || MIDTOWN_LAYOUT.props.find((p) => p.kind === "cafe-table");
+    f.world.clock.setHour(12);
+    f.world.update(0, 0, null);
+    f.camera.layers.set(0);
+    const camS = cafe.s > 0 ? cafe.s - 4.2 : cafe.s + 4.2;
+    f.camera.position.copy(surfacePos(camS / RADIUS, cafe.y - 4.2, 1.7));
+    f.camera.up.copy(surfaceUp(camS / RADIUS));
+    f.camera.lookAt(surfacePos(cafe.s / RADIUS, cafe.y + 0.5, 1.5));
+    f.camera.updateMatrixWorld();
+    f.render();
+  });
+  await page.screenshot({ path: testInfo.outputPath("midtown-cafe-terrace.png") });
 
   expect(errors).toEqual([]);
 });

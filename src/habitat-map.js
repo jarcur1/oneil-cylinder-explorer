@@ -4,6 +4,7 @@ import { CITY_NAME, CITY_BOUNDS } from "./city-layout.js";
 import { SERVICE_NAME, SERVICE_BOUNDS } from "./service-layout.js";
 import { RESERVOIR_NAME, RESERVOIR_BOUNDS } from "./reservoir-layout.js";
 import { MIDTOWN_NAME, MIDTOWN_BOUNDS } from "./midtown-layout.js";
+import { RESIDENTIAL_NEIGHBOURHOODS } from "./residential-layouts.js";
 import {
   ENDCAP_HUBS,
   SUNLINE_TRACK_MIN_Y,
@@ -614,6 +615,16 @@ export function createHabitatMap({ onSelect, onClose } = {}) {
         -6,
         occupiedLabelBoxes,
       );
+      for (const nbhd of RESIDENTIAL_NEIGHBOURHOODS) {
+        drawZoneRect(
+          zoneGroup,
+          nbhd.bounds,
+          nbhd.name,
+          "map-zone-district",
+          -6,
+          occupiedLabelBoxes,
+        );
+      }
       drawZoneRect(
         zoneGroup,
         RESERVOIR_BOUNDS,

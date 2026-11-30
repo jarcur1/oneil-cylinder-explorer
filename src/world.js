@@ -33,6 +33,12 @@ import { createStillwaterCare } from "./stillwater-care.js";
 import { inReservoir } from "./reservoir-layout.js";
 import { MIDTOWN_LAYOUT, inMidtown } from "./midtown-layout.js";
 import { buildCityBlocks } from "./city-block-kit.js";
+import {
+  RESIDENTIAL_LAYOUTS,
+  STADIUM_HOARDING_RECT,
+  inNeighbourhoodOrConnector,
+} from "./residential-layouts.js";
+import { buildResidential, buildStadiumHoarding } from "./residential-kit.js";
 
 // Deterministic PRNG (Mulberry32)
 function createRng(seed = 0x5a17e) {
@@ -489,6 +495,9 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     const arc = wrappedDeltaTheta(theta, 0) * RADIUS;
     const margin = Math.max(width, depth) / 2 + 5;
     if (inDistrict(arc, y, margin) || inCity(arc, y, margin) || inMidtown(arc, y, margin) ||
+        inNeighbourhoodOrConnector(arc, y, margin) ||
+        (arc >= STADIUM_HOARDING_RECT.sMin - margin && arc <= STADIUM_HOARDING_RECT.sMax + margin &&
+         y >= STADIUM_HOARDING_RECT.yMin - margin && y <= STADIUM_HOARDING_RECT.yMax + margin) ||
         inReservoir(arc, y, margin) || inStillwaterTramCorridor(arc, y, margin)) continue;
 
     // 1. Spawn clearing
@@ -644,9 +653,9 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
 
     const tLeft = -7.5 / RADIUS;
     const tRight = 7.5 / RADIUS;
-    if (!inStillwaterTramCorridor(tLeft * RADIUS, y, 5))
+    if (!inStillwaterTramCorridor(tLeft * RADIUS, y, 5) && !inNeighbourhoodOrConnector(tLeft * RADIUS, y, 4))
       treeList.push({ theta: tLeft, y, scale: 0.95 });
-    if (!inStillwaterTramCorridor(tRight * RADIUS, y, 5))
+    if (!inStillwaterTramCorridor(tRight * RADIUS, y, 5) && !inNeighbourhoodOrConnector(tRight * RADIUS, y, 4))
       treeList.push({ theta: tRight, y, scale: 0.95 });
   }
 
@@ -657,6 +666,9 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     const theta = rng() * Math.PI * 2;
     const arc = wrappedDeltaTheta(theta, 0) * RADIUS;
     if (inDistrict(arc, y, 6) || inCity(arc, y, 6) || inMidtown(arc, y, 6) ||
+        inNeighbourhoodOrConnector(arc, y, 6) ||
+        (arc >= STADIUM_HOARDING_RECT.sMin - 6 && arc <= STADIUM_HOARDING_RECT.sMax + 6 &&
+         y >= STADIUM_HOARDING_RECT.yMin - 6 && y <= STADIUM_HOARDING_RECT.yMax + 6) ||
         inReservoir(arc, y, 6) || inStillwaterTramCorridor(arc, y, 5)) continue;
 
     const dSpawnArc = shortestArc(theta, SPAWN.theta) * RADIUS;
@@ -886,6 +898,10 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
   const reservoir = createReservoir(districtGroup);
   const stillwaterCare = createStillwaterCare(districtGroup);
   const midtown = buildCityBlocks(districtGroup, MIDTOWN_LAYOUT);
+  const residential = RESIDENTIAL_LAYOUTS.map((layout) =>
+    buildResidential(districtGroup, layout),
+  );
+  const stadiumHoarding = buildStadiumHoarding(districtGroup);
   obstacles.push(
     ...copyTranslatedObstacles(village.obstacles, GREENWAY_PLACEMENT),
     ...copyTranslatedObstacles(farm.obstacles, GREENWAY_PLACEMENT),
@@ -901,6 +917,8 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     ...reservoir.obstacles,
     ...stillwaterCare.obstacles,
     ...midtown.obstacles,
+    ...residential.flatMap((r) => r.obstacles),
+    ...stadiumHoarding.obstacles,
     // The living surface is a deck, not the outermost pressure-hull floor.
     // Its underside stays solid above the enclosed service spaces.
     {
@@ -1042,6 +1060,8 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     stillwaterTram,
     trams,
     midtown,
+    residential,
+    stadiumHoarding,
     update,
   };
 }
