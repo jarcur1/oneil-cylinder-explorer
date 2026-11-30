@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   MIDTOWN_LAYOUT,
   MIDTOWN_BOUNDS,
@@ -145,9 +146,11 @@ test("Midtown reservations: nothing vertical in |s| < 12, Central Station plaza 
   }
 
   for (const p of MIDTOWN_LAYOUT.props) {
+    const absS = Math.abs(p.s);
+    const inValidZone = absS >= 12 || (absS >= 8 && absS < 12) || absS <= 1.2;
     assert.ok(
-      Math.abs(p.s) >= 12,
-      `prop ${p.kind} at (${p.s}, ${p.y}) intrudes into |s| < 12 corridor`,
+      inValidZone,
+      `prop ${p.kind} at (${p.s}, ${p.y}) intrudes into clear avenue lane (1.2 < |s| < 8)`,
     );
     assert.equal(
       p.s > stationPlaza.sMin &&
@@ -445,7 +448,7 @@ test("buildCityBlocks meets <= 32 draw-call budget, shadow exclusions, nightGlow
       if (node.material?.userData?.nightGlow) nightGlowNames.add(node.name);
     });
 
-    assert.ok(drawCalls <= 32, `expected <= 32 Midtown draw calls, got ${drawCalls}`);
+    assert.ok(drawCalls <= 30, `expected <= 30 Midtown draw calls, got ${drawCalls}`);
     assert.ok(drawCalls >= 15, `expected batched meshes + instanced props, got ${drawCalls}`);
     assert.ok(shadowCasters.some((n) => n.includes("podium_west")));
     assert.ok(shadowCasters.some((n) => n.includes("podium_east")));
@@ -467,16 +470,106 @@ test("buildCityBlocks meets <= 32 draw-call budget, shadow exclusions, nightGlow
       }
       return acc + count;
     }, 0);
+    const cafeTableCount = MIDTOWN_LAYOUT.props.filter((p) => p.kind === "cafe-table").length;
     assert.equal(
       obstacles.length,
-      expectedTierObs + 8 + MIDTOWN_LAYOUT.props.length,
-      "obstacles must match building solid sub-tiers + 8 Foundry monument sub-pieces + solid props",
+      expectedTierObs + 8 + MIDTOWN_LAYOUT.props.length + 4 * cafeTableCount + MIDTOWN_LAYOUT.medianBeds.length,
+      "obstacles must match building solid sub-tiers + 8 Foundry monument sub-pieces + solid props (5 pieces per cafe-table) + median beds",
     );
     assert.deepEqual(
       obstacles,
       collectCityBlockObstacles(MIDTOWN_LAYOUT),
       "buildCityBlocks and pure collectCityBlockObstacles must emit identical colliders",
     );
+
+    // Regression snapshot against HEAD's original Midtown mesh-name set + explicit allow-list of additions
+    const HEAD_MIDTOWN_MESH_NAMES = [
+      "midtown_bench_frames",
+      "midtown_bench_seats",
+      "midtown_facade_library_east",
+      "midtown_facade_library_west",
+      "midtown_facade_office_east",
+      "midtown_facade_office_west",
+      "midtown_facade_residential_east",
+      "midtown_facade_residential_west",
+      "midtown_facade_workshop_east",
+      "midtown_facade_workshop_west",
+      "midtown_foundry_accent",
+      "midtown_kerbs",
+      "midtown_lamp_heads",
+      "midtown_lamp_poles",
+      "midtown_markings",
+      "midtown_podium_east",
+      "midtown_podium_west",
+      "midtown_roads",
+      "midtown_roof_east",
+      "midtown_roof_west",
+      "midtown_shop_glazing_east",
+      "midtown_shop_glazing_west",
+      "midtown_sidewalks",
+      "midtown_tree_canopies",
+      "midtown_tree_trunks",
+    ];
+    const ALLOWED_ADDED_MESH_NAMES = [
+      "midtown_awnings",
+      "midtown_street_furniture",
+      "midtown_street_metal",
+    ];
+    assert.deepEqual(
+      [...shadowCasters, ...nonCasters].sort(),
+      [...HEAD_MIDTOWN_MESH_NAMES, ...ALLOWED_ADDED_MESH_NAMES].sort(),
+      "Midtown mesh names must equal HEAD snapshot plus explicit allow-list of additions",
+    );
+
+    // Regression snapshot against HEAD's original 803 Midtown colliders + explicit allow-list of additions
+    const isAllowedAddition = (o) => {
+      const s = o.theta * RADIUS;
+      // 1. Median beds (s = 0, width = 2.3, height = 0.36, base = 0)
+      if (Math.abs(s) < 1e-4 && Math.abs(o.width - 2.3) < 1e-4 && Math.abs(o.height - 0.36) < 1e-4) return true;
+      // 2. Planters (0.9 x 0.9 x 0.56)
+      if (Math.abs(o.width - 0.9) < 1e-4 && Math.abs(o.depth - 0.9) < 1e-4 && Math.abs(o.height - 0.56) < 1e-4) return true;
+      // 3. Café tables (5 geometry-derived pieces: pole, table top, 2 chairs, overhead canopy)
+      const isCafePole = Math.abs(o.width - 0.1) < 1e-4 && Math.abs(o.depth - 0.1) < 1e-4 && Math.abs(o.height - 2.48) < 1e-4;
+      const isCafeTop = Math.abs(o.width - 0.84) < 1e-4 && Math.abs(o.depth - 0.84) < 1e-4 && Math.abs((o.base ?? 0) - 0.74) < 1e-4;
+      const isCafeChair = Math.abs(o.width - 0.44) < 1e-4 && Math.abs(o.depth - 0.44) < 1e-4 && Math.abs(o.height - 0.83) < 1e-4;
+      const isCafeCanopy = Math.abs(o.width - 1.76) < 1e-4 && Math.abs(o.depth - 1.76) < 1e-4 && Math.abs((o.base ?? 0) - 2.18) < 1e-4;
+      if (isCafePole || isCafeTop || isCafeChair || isCafeCanopy) return true;
+      // 4. Kiosks (1.45 x 2.5 x 2.55 or 2.5 x 1.45 x 2.55)
+      if (Math.abs(o.height - 2.55) < 1e-4 && ((Math.abs(o.width - 1.45) < 1e-4 && Math.abs(o.depth - 2.5) < 1e-4) || (Math.abs(o.width - 2.5) < 1e-4 && Math.abs(o.depth - 1.45) < 1e-4))) return true;
+      // 5. Bike racks (0.65 x 1.85 x 0.78 or 1.85 x 0.65 x 0.78)
+      if (Math.abs(o.height - 0.78) < 1e-4 && ((Math.abs(o.width - 0.65) < 1e-4 && Math.abs(o.depth - 1.85) < 1e-4) || (Math.abs(o.width - 1.85) < 1e-4 && Math.abs(o.depth - 0.65) < 1e-4))) return true;
+      // 6. Median-bed trees (s = 0, trunk 0.44 x 0.44)
+      if (Math.abs(s) < 1e-4 && Math.abs(o.width - 0.44) < 1e-4 && Math.abs(o.depth - 0.44) < 1e-4) return true;
+      // 7. Avenue sidewalk benches (|s| = 8.55, 0.7 x 2.06 x 0.85)
+      if (Math.abs(Math.abs(s) - 8.55) < 1e-4 && Math.abs(o.width - 0.7) < 1e-4 && Math.abs(o.depth - 2.06) < 1e-4 && Math.abs(o.height - 0.85) < 1e-4) return true;
+      return false;
+    };
+    const obsKey = (o) => [
+      Math.round(o.theta * RADIUS * 1000),
+      Math.round(o.y * 1000),
+      Math.round(o.width * 1000),
+      Math.round(o.depth * 1000),
+      Math.round((o.base ?? 0) * 1000),
+      Math.round(o.height * 1000),
+    ].join(",");
+    const headSubsetKeys = obstacles.filter((o) => !isAllowedAddition(o)).map(obsKey).sort();
+    assert.equal(headSubsetKeys.length, 803, "HEAD Midtown collider count must remain 803");
+    assert.equal(
+      createHash("sha256").update(headSubsetKeys.join("\n")).digest("hex"),
+      "cb9884cde38b0881d6d8da07a8b36a7d1ed7ca6f183bb2f4605ed060d905b497",
+      "HEAD Midtown collider set must remain byte-identical after excluding explicit allow-list",
+    );
+
+    // Café tables emit 5 geometry-derived pieces (pole 0..2.48, table top 0.74..0.80, 2 chairs 0..0.83, canopy 2.18..2.54)
+    const firstCafe = MIDTOWN_LAYOUT.props.find((p) => p.kind === "cafe-table");
+    assert.ok(firstCafe, "MIDTOWN_LAYOUT must have at least one cafe-table");
+    const nearCafe = obstacles.filter((o) => Math.hypot(o.theta * RADIUS - firstCafe.s, o.y - firstCafe.y) < 1.0);
+    assert.equal(nearCafe.length, 5, "each cafe-table must emit 5 geometry-derived collider pieces");
+    assert.ok(nearCafe.some((o) => o.width === 0.1 && o.depth === 0.1 && o.base === 0 && o.height === 2.48), "cafe pole collider");
+    assert.ok(nearCafe.some((o) => o.width === 0.84 && o.depth === 0.84 && o.base === 0.74 && o.height === 0.06), "cafe table top collider");
+    assert.equal(nearCafe.filter((o) => o.width === 0.44 && o.depth === 0.44 && o.base === 0 && o.height === 0.83).length, 2, "two cafe chair colliders");
+    assert.ok(nearCafe.some((o) => o.width === 1.76 && o.depth === 1.76 && o.base === 2.18 && o.height === 0.36), "cafe parasol canopy collider");
+    assert.ok(!nearCafe.some((o) => pointInObstacle(o, firstCafe.s + 0.6, firstCafe.y, 0.5)), "empty space beside cafe table stays clear at ground height");
   } finally {
     globalThis.document = prevDocument;
   }
@@ -602,5 +695,55 @@ test("collectKerbSegments trims corners so no kerb segments overlap", () => {
         `kerb ${i} (${kerbs[i].sMin}..${kerbs[i].sMax}, ${kerbs[i].yMin}..${kerbs[i].yMax}) overlaps kerb ${j}`,
       );
     }
+  }
+});
+
+test("Midtown street polish: median beds, kiosks, bike racks, cafe terraces, awnings, and <= 30 draw calls", () => {
+  const stationPlaza = MIDTOWN_RESERVATIONS.stationPlaza;
+  const pad = MIDTOWN_LAYOUT.stationPad;
+
+  // Planted median beds
+  assert.ok(MIDTOWN_LAYOUT.medianBeds.length >= 10, "expected planted median beds along avenue");
+  for (const bed of MIDTOWN_LAYOUT.medianBeds) {
+    assert.ok(bed.height <= 0.45, `median bed ${bed.id} exceeds 0.45 m height`);
+    assert.ok(Math.abs((bed.sMin + bed.sMax) * 0.5) < 0.01, `median bed ${bed.id} must be centred at s = 0`);
+    assert.equal(rectIntersects(bed, stationPlaza), false, `median bed ${bed.id} intersects station plaza`);
+    // Clear of Central Station pad by >= 1 m
+    assert.equal(
+      rectIntersects(bed, { sMin: pad.s - 1, sMax: pad.s + 1, yMin: pad.y - 1, yMax: pad.y + 1 }),
+      false,
+      `median bed ${bed.id} intrudes into Central Station pad clear zone`,
+    );
+    // >= 1 m from Line 01 gantry columns (s = +-5.2)
+    assert.ok(
+      Math.abs(bed.sMin) <= TRAM_GANTRY_ARC - TRAM_GANTRY_COLUMN_SIZE * 0.5 - 1.0 &&
+        Math.abs(bed.sMax) <= TRAM_GANTRY_ARC - TRAM_GANTRY_COLUMN_SIZE * 0.5 - 1.0,
+      `median bed ${bed.id} within 1 m of Line 01 gantry columns`,
+    );
+    // Gaps at every E-W avenue crossing
+    for (const c of MIDTOWN_LAYOUT.crossings) {
+      const isEWAvenue = Math.abs(c.from.y - c.to.y) < 1e-4 && Math.abs((c.from.s + c.to.s) * 0.5) < 12;
+      if (!isEWAvenue) continue;
+      assert.ok(
+        bed.yMax <= c.from.y - 2.0 || bed.yMin >= c.from.y + 2.0,
+        `median bed ${bed.id} blocks avenue crossing at y = ${c.from.y}`,
+      );
+    }
+  }
+
+  // New street furniture counts
+  const kiosks = MIDTOWN_LAYOUT.props.filter((p) => p.kind === "kiosk");
+  const bikeRacks = MIDTOWN_LAYOUT.props.filter((p) => p.kind === "bike-rack");
+  const cafeTables = MIDTOWN_LAYOUT.props.filter((p) => p.kind === "cafe-table");
+  const planters = MIDTOWN_LAYOUT.props.filter((p) => p.kind === "planter");
+  assert.equal(kiosks.length, 2, "expected 2 kiosks");
+  assert.equal(bikeRacks.length, 6, "expected 6 bike racks");
+  assert.ok(cafeTables.length >= 12, `expected >= 12 cafe tables, got ${cafeTables.length}`);
+  assert.ok(planters.length >= 12, `expected >= 12 planters, got ${planters.length}`);
+
+  // All new avenue props clear of s = +-10 crowd walk edges and Central Station pad clear zone
+  for (const p of [...kiosks, ...bikeRacks, ...cafeTables, ...planters]) {
+    assert.ok(Math.abs(Math.abs(p.s) - 10) >= 1.1, `${p.kind} at (${p.s}, ${p.y}) too close to s = +-10 crowd walk`);
+    assert.ok(Math.hypot(p.s - pad.s, p.y - pad.y) >= 2.0, `${p.kind} at (${p.s}, ${p.y}) too close to Central Station pad`);
   }
 });

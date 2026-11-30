@@ -595,12 +595,23 @@ function buildProps(blocks, buildings, crossings) {
     return false;
   }
 
-  function addProp(kind, s, y, heading) {
-    // Hard safety invariants: nothing vertical in |s| < 12, nothing in Central Station plaza,
-    // and strictly inside Midtown bounds.
-    if (Math.abs(s) < 12.25) return;
-    if (pointInRect(s, y, stationPlaza, 0.5)) return;
-    if (Math.abs(s) > 119 || Math.abs(y) > 239) return;
+  function nearProp(s, y, minDist = 2.4) {
+    for (let i = 0; i < props.length; i++) {
+      if (Math.hypot(s - props[i].s, y - props[i].y) < minDist) return true;
+    }
+    return false;
+  }
+
+  function addProp(kind, s, y, heading, { allowAvenue = false, allowMedian = false } = {}) {
+    // Hard safety invariants: nothing in Central Station plaza, strictly inside Midtown bounds,
+    // and |s| < 12 only permitted in the planted median (|s| <= 1.2) or 8 <= |s| < 12 pockets.
+    if (Math.abs(s) < 12.25) {
+      const inMedian = allowMedian && Math.abs(s) <= 1.2;
+      const inAvenuePocket = allowAvenue && Math.abs(s) >= 8.0 && Math.abs(s) < 12.25;
+      if (!inMedian && !inAvenuePocket) return false;
+    }
+    if (pointInRect(s, y, stationPlaza, 0.5)) return false;
+    if (Math.abs(s) > 119 || Math.abs(y) > 239) return false;
     props.push(
       Object.freeze({
         kind,
@@ -609,6 +620,7 @@ function buildProps(blocks, buildings, crossings) {
         heading: round2(heading),
       }),
     );
+    return true;
   }
 
   // 1. Foundry Square focal furniture (landmark sculpture at (90, 90) is built by the kit).
@@ -738,7 +750,161 @@ function buildProps(blocks, buildings, crossings) {
     }
   }
 
+  // 7. Planted median trees along s = 0 inside median beds (reuses existing tree instances).
+  const medianBeds = buildMedianBeds(crossings);
+  for (const bed of medianBeds) {
+    const span = bed.yMax - bed.yMin;
+    if (span >= 14) {
+      addProp("tree", 0, bed.yMin + 3.5, 0, { allowMedian: true });
+      addProp("tree", 0, bed.yMax - 3.5, 0, { allowMedian: true });
+    } else if (span >= 6) {
+      addProp("tree", 0, (bed.yMin + bed.yMax) * 0.5, 0, { allowMedian: true });
+    }
+  }
+
+  // 8. Avenue walk & frontage pocket furniture (8 <= |s| < 12), clear of s = +-10 crowd edges,
+  //    door approaches, crossings, and building footprints.
+  // 8a. Two kiosks in avenue frontage pockets (s = +-11.45, clear of s = +-10 by 1.45 m).
+  let kioskCount = 0;
+  const kioskCandidates = [
+    { s: -11.45, y: -38, heading: Math.PI / 2 },
+    { s: 11.45, y: 38, heading: -Math.PI / 2 },
+    { s: -11.45, y: 82, heading: Math.PI / 2 },
+    { s: 11.45, y: -82, heading: -Math.PI / 2 },
+  ];
+  for (const cand of kioskCandidates) {
+    if (kioskCount >= 2) break;
+    if (
+      pointInRect(cand.s, cand.y, stationPlaza, 1.5) ||
+      nearDoor(cand.s, cand.y, 4.8) ||
+      nearCrossingEndpoint(cand.s, cand.y, 4.5) ||
+      insideAnyBuilding(cand.s, cand.y, 0.9) ||
+      nearProp(cand.s, cand.y, 3.0)
+    ) {
+      continue;
+    }
+    if (addProp("kiosk", cand.s, cand.y, cand.heading, { allowAvenue: true })) {
+      kioskCount++;
+    }
+  }
+
+  // 8b. Six bike racks along the curbside amenity strip (s = +-8.55, clear of s = +-10 by 1.45 m).
+  let bikeRackCount = 0;
+  const bikeRackRows = [1, 2, 3, 4, 5, 6];
+  for (let i = 0; i < bikeRackRows.length && bikeRackCount < 6; i++) {
+    const row = bikeRackRows[i];
+    const side = i % 2 === 0 ? -1 : 1;
+    const y0 = -240 + row * 60;
+    const yCandidates = [y0 + 18, y0 + 42, y0 + 30];
+    for (const y of yCandidates) {
+      const s = side * 8.55;
+      if (
+        pointInRect(s, y, stationPlaza, 1.5) ||
+        nearDoor(s, y, 4.2) ||
+        nearCrossingEndpoint(s, y, 4.2) ||
+        insideAnyBuilding(s, y, 0.5) ||
+        nearProp(s, y, 2.8)
+      ) {
+        continue;
+      }
+      if (addProp("bike-rack", s, y, side < 0 ? Math.PI / 2 : -Math.PI / 2, { allowAvenue: true })) {
+        bikeRackCount++;
+        break;
+      }
+    }
+  }
+
+  // 8c. Café terraces (tables with chairs & parasols) in avenue frontage pockets (s = +-11.55).
+  for (let row = 1; row <= 6; row++) {
+    const y0 = -240 + row * 60;
+    for (const side of [-1, 1]) {
+      const s = side * 11.55;
+      for (const dy of [22, 27, 33, 38]) {
+        const y = y0 + dy;
+        if (
+          pointInRect(s, y, stationPlaza, 1.5) ||
+          nearDoor(s, y, 4.6) ||
+          nearCrossingEndpoint(s, y, 4.2) ||
+          insideAnyBuilding(s, y, 0.95) ||
+          nearProp(s, y, 3.2)
+        ) {
+          continue;
+        }
+        addProp("cafe-table", s, y, side < 0 ? Math.PI / 2 : -Math.PI / 2, { allowAvenue: true });
+      }
+    }
+  }
+
+  // 8d. Avenue curbside benches & planters along s = +-8.55.
+  for (let row = 0; row < 8; row++) {
+    const y0 = -240 + row * 60;
+    for (const side of [-1, 1]) {
+      const s = side * 8.55;
+      const heading = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+      for (const [dy, kind] of [
+        [14, "planter"],
+        [24, "bench"],
+        [36, "bench"],
+        [46, "planter"],
+      ]) {
+        const y = y0 + dy;
+        if (
+          pointInRect(s, y, stationPlaza, 1.5) ||
+          nearDoor(s, y, 4.2) ||
+          nearCrossingEndpoint(s, y, 4.0) ||
+          insideAnyBuilding(s, y, 0.5) ||
+          nearProp(s, y, 2.8)
+        ) {
+          continue;
+        }
+        addProp(kind, s, y, heading, { allowAvenue: true });
+      }
+    }
+  }
+
   return Object.freeze(props);
+}
+
+function buildMedianBeds(crossings) {
+  const stationPlaza = MIDTOWN_RESERVATIONS.stationPlaza;
+  // Collect all forbidden Y intervals along s = 0: E-W avenue crossings (+-4.5 m) and station plaza (+-6 m)
+  const blocked = [
+    [-240, -234],
+    [stationPlaza.yMin - 6, stationPlaza.yMax + 6],
+    [234, 240],
+  ];
+  for (const c of crossings) {
+    const isEWAvenue = Math.abs(c.from.y - c.to.y) < 1e-4 && Math.abs((c.from.s + c.to.s) * 0.5) < 12;
+    if (isEWAvenue) {
+      blocked.push([c.from.y - 4.5, c.from.y + 4.5]);
+    }
+  }
+  blocked.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [a, b] of blocked) {
+    if (merged.length === 0 || a > merged[merged.length - 1][1]) {
+      merged.push([a, b]);
+    } else {
+      merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], b);
+    }
+  }
+  const beds = [];
+  for (let i = 0; i < merged.length - 1; i++) {
+    const yMin = round2(merged[i][1]);
+    const yMax = round2(merged[i + 1][0]);
+    if (yMax - yMin < 6.0) continue;
+    beds.push(
+      Object.freeze({
+        id: `median-bed-${beds.length}`,
+        sMin: -1.15,
+        sMax: 1.15,
+        yMin,
+        yMax,
+        height: 0.36,
+      }),
+    );
+  }
+  return Object.freeze(beds);
 }
 
 function buildMidtownLayout() {
@@ -753,6 +919,7 @@ function buildMidtownLayout() {
   const blocks = buildBlocks();
   const { lots, buildings } = buildLotsAndBuildings(blocks, rng);
   const crossings = buildCrossings(blocks);
+  const medianBeds = buildMedianBeds(crossings);
   const props = buildProps(blocks, buildings, crossings);
 
   return Object.freeze({
@@ -762,6 +929,7 @@ function buildMidtownLayout() {
     buildings,
     streets,
     props,
+    medianBeds,
     crossings,
     stationPad: freezePoint(2.7, 0),
   });

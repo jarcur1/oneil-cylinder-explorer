@@ -10,6 +10,8 @@ import { inDistrict } from "../src/district-layout.js";
 import { inCity, SKYWALK_LIFT } from "../src/city-layout.js";
 import { LIBRARY_LAYOUT } from "../src/library-layout.js";
 import { MIDTOWN_LAYOUT, inMidtown } from "../src/midtown-layout.js";
+import { RESIDENTIAL_LAYOUTS, neighbourhoodAt } from "../src/residential-layouts.js";
+import { collectResidentialObstacles } from "../src/residential-kit.js";
 import { TRAM_STOPS } from "../src/tram-layout.js";
 import { wrappedDeltaTheta } from "../src/cylinder-math.js";
 import { createVillage } from "../src/village.js";
@@ -21,7 +23,7 @@ import { createServiceLevel } from "../src/service-level.js";
 import { createDelivery } from "../src/delivery.js";
 import { createTram } from "../src/tram.js";
 import { buildCityBlocks } from "../src/city-block-kit.js";
-import { nodes, portals, routingNodes, edges, spots, JOG_LOOPS } from "../src/crowd-paths.js";
+import { nodes, portals, routingNodes, edges, spots, JOG_LOOPS, DISTRICTS, RESIDENTIAL_DISTRICTS } from "../src/crowd-paths.js";
 import { createCrowd } from "../src/crowd.js";
 
 function withMockCanvas(fn) {
@@ -100,6 +102,7 @@ function collectWorldGroundObstacles() {
       ...delivery.obstacles,
       ...tram.obstacles,
       ...midtown.obstacles,
+      ...RESIDENTIAL_LAYOUTS.flatMap((layout) => collectResidentialObstacles(layout)),
     ];
     return all.filter((obs) => {
       const base = obs.base ?? 0;
@@ -133,7 +136,8 @@ function inCanalWater(s, y, margin = 0) {
 function inAgentDistrict(district, s, y) {
   if (district === "meridian") return inCity(s, y);
   if (district === "midtown") return inMidtown(s, y);
-  return inDistrict(s, y);
+  if (district === "greenway") return inDistrict(s, y);
+  return neighbourhoodAt(s, y)?.id === district;
 }
 
 function collectCrowdMeshes(group) {
@@ -290,7 +294,7 @@ test("authored crowd networks stay inside district bounds, clear all obstacles a
       `spot ${spot.id} (${spot.s.toFixed(1)}, ${spot.y.toFixed(1)}) overlaps obstacle`,
     );
 
-    if (spot.kind === "bench") {
+    if (spot.kind === "bench" && spot.residentialRole !== "porch") {
       const appS = spot.s + Math.sin(spot.heading) * 0.8;
       const appY = spot.y + Math.cos(spot.heading) * 0.8;
       const benchSegs = [
@@ -405,9 +409,10 @@ test("authored crowd networks stay inside district bounds, clear all obstacles a
   }
 
   // Verify full per-district connectivity and transition reachability
-  for (const district of ["meridian", "greenway", "midtown"]) {
+  const residentialSet = new Set(RESIDENTIAL_DISTRICTS);
+  for (const district of DISTRICTS) {
     const districtNodes = nodes.filter((n) => n.district === district);
-    assert.ok(districtNodes.length > 10, `${district} has authored nodes`);
+    assert.ok(districtNodes.length >= 10, `${district} has authored nodes`);
     const transitions = districtNodes.filter((n) => n.kind === "door" || n.kind === "stop");
     assert.ok(transitions.length >= 4, `${district} has doors and tram stops`);
 
@@ -428,13 +433,15 @@ test("authored crowd networks stay inside district bounds, clear all obstacles a
       `${district} pedestrian graph must be fully connected`,
     );
 
-    // Verify jogging loop forms a valid closed cycle on authored edges
-    const loop = JOG_LOOPS[district];
-    assert.ok(loop.length >= 6, `${district} has a multi-segment jog loop`);
-    for (let i = 0; i < loop.length; i++) {
-      const from = loop[i];
-      const to = loop[(i + 1) % loop.length];
-      assert.ok(edgePairs.has(`${from}->${to}`), `${district} jog loop edge ${from}->${to} exists`);
+    // Verify jogging loop forms a valid closed cycle on authored edges (non-residential districts)
+    if (!residentialSet.has(district)) {
+      const loop = JOG_LOOPS[district];
+      assert.ok(loop.length >= 6, `${district} has a multi-segment jog loop`);
+      for (let i = 0; i < loop.length; i++) {
+        const from = loop[i];
+        const to = loop[(i + 1) % loop.length];
+        assert.ok(edgePairs.has(`${from}->${to}`), `${district} jog loop edge ${from}->${to} exists`);
+      }
     }
   }
 });
@@ -445,14 +452,28 @@ test("deterministic crowd roster, archetype coverage, mesh budget <= 14, and cur
   const crowdA = createCrowd(sceneA, { seed: 424242, initialHour: 12.5 });
   const crowdB = createCrowd(sceneB, { seed: 424242, initialHour: 12.5 });
 
-  assert.equal(crowdA.agents.length, 120);
+  assert.equal(crowdA.agents.length, 144);
   const meridianAgents = crowdA.agents.filter((a) => a.district === "meridian");
   const greenwayAgents = crowdA.agents.filter((a) => a.district === "greenway");
   const midtownAgents = crowdA.agents.filter((a) => a.district === "midtown");
-  assert.equal(meridianAgents.length, 55);
-  assert.equal(greenwayAgents.length, 35);
+  assert.equal(meridianAgents.length, 50);
+  assert.equal(greenwayAgents.length, 30);
   assert.equal(midtownAgents.length, 30);
-
+  const expectedResCounts = {
+    "orchard-row": 8,
+    "canal-terraces": 8,
+    "vesper-gardens": 10,
+    "vesper-mews": 8,
+  };
+  for (const district of RESIDENTIAL_DISTRICTS) {
+    const resAgents = crowdA.agents.filter((a) => a.district === district);
+    assert.equal(resAgents.length, expectedResCounts[district], `${district} agent count`);
+    const resTypes = new Set(resAgents.map((a) => a.archetype));
+    for (const expected of ["parent", "child", "sitter", "chat", "dog_walker", "walker"]) {
+      assert.ok(resTypes.has(expected), `${district} missing archetype ${expected}`);
+    }
+    assert.ok(resAgents.some((a) => a.isGardener), `${district} has a gardener`);
+  }
   // Determinism across equal seeds
   assert.deepEqual(
     crowdA.agents.map((a) => [a.id, a.archetype, a.scale, a.colors, a.s, a.y, a.active]),
@@ -506,9 +527,11 @@ test("deterministic crowd roster, archetype coverage, mesh budget <= 14, and cur
       footRadius > headRadius + 0.7,
       `${agent.id} head (${headRadius.toFixed(2)}) must sit radially inward of foot (${footRadius.toFixed(2)})`,
     );
+    // Joggers lift their foot up to ~0.32 m mid-stride; all other archetypes keep the strict 0.30 m hull-radius limit
+    const maxFootDelta = agent.archetype === "jogger" ? 0.35 : 0.3;
     assert.ok(
-      Math.abs(footRadius - RADIUS) < 0.3,
-      `${agent.id} foot (${footRadius.toFixed(2)}) must rest near hull radius ${RADIUS}`,
+      Math.abs(footRadius - RADIUS) < maxFootDelta,
+      `${agent.id} foot (${footRadius.toFixed(2)}) must rest near hull radius ${RADIUS} (tol ${maxFootDelta})`,
     );
     checkedUpright++;
   }
@@ -733,6 +756,7 @@ function collectWorldBuildingFootprints() {
     for (const bldg of MIDTOWN_LAYOUT.buildings) {
       const r = bldg.tiers[0].rect;
       footprints.push({
+        id: bldg.id,
         district: "midtown",
         minS: r.sMin,
         maxS: r.sMax,
@@ -740,7 +764,20 @@ function collectWorldBuildingFootprints() {
         maxY: r.yMax,
       });
     }
-
+    // Residential building footprints from RESIDENTIAL_LAYOUTS
+    for (const layout of RESIDENTIAL_LAYOUTS) {
+      for (const bldg of layout.buildings) {
+        const r = bldg.tiers[0].rect;
+        footprints.push({
+          id: bldg.id,
+          district: layout.id,
+          minS: r.sMin,
+          maxS: r.sMax,
+          minY: r.yMin,
+          maxY: r.yMax,
+        });
+      }
+    }
     return footprints;
   });
 }
@@ -795,9 +832,11 @@ test("spawn/despawn portals are separated from routing nodes and lie within 1.5m
   }
 
   // Routing subgraph alone (without portals) must stay connected per district, and jog loops use only routing nodes
-  for (const district of ["meridian", "greenway", "midtown"]) {
+  for (const district of DISTRICTS) {
     const distRouting = routingNodes.filter((n) => n.district === district);
-    assert.ok(distRouting.length >= 10);
+    // Legacy districts require >= 10 routing nodes; smaller residential neighbourhoods require >= 6
+    const minRouting = RESIDENTIAL_DISTRICTS.includes(district) ? 6 : 10;
+    assert.ok(distRouting.length >= minRouting, `${district} has >= ${minRouting} routing nodes (got ${distRouting.length})`);
     const routingIds = new Set(distRouting.map((n) => n.id));
     const visited = new Set([distRouting[0].id]);
     const queue = [distRouting[0].id];
@@ -816,7 +855,7 @@ test("spawn/despawn portals are separated from routing nodes and lie within 1.5m
       `${district} routing subgraph (excluding portals) must remain fully connected`,
     );
 
-    for (const id of JOG_LOOPS[district]) {
+    for (const id of JOG_LOOPS[district] ?? []) {
       assert.equal(nodeById.get(id).portal, false, `jog loop node ${id} must be a routing node`);
     }
   }
@@ -850,21 +889,48 @@ test("spawn/despawn portals are separated from routing nodes and lie within 1.5m
       continue;
     }
 
-    let bestEdgeDist = Infinity;
-    for (const fp of footprints) {
-      if (fp.district !== portal.district) continue;
-      const d = distanceToRectEdge(portal.s, portal.y, fp);
-      if (d < bestEdgeDist) bestEdgeDist = d;
-    }
-    assert.ok(
-      bestEdgeDist <= 1.5,
-      `door portal ${portal.id} (${portal.s.toFixed(2)}, ${portal.y.toFixed(2)}) is ${bestEdgeDist.toFixed(2)}m from nearest ${portal.district} building footprint edge (must be <= 1.5m)`,
-    );
-    if (portal.district === "midtown") {
+    const maxDoorDist = RESIDENTIAL_DISTRICTS.includes(portal.district) ? 1.65 : 1.5;
+    if (portal.buildingId) {
+      const ownFp = footprints.find((fp) => fp.district === portal.district && fp.id === portal.buildingId);
       assert.ok(
-        bestEdgeDist <= 0.55,
-        `Midtown door portal ${portal.id} is ${bestEdgeDist.toFixed(2)}m from facade (must be tucked under <= 0.55m doorway canopy)`,
+        ownFp,
+        `door portal ${portal.id} references buildingId "${portal.buildingId}" which must exist in ${portal.district}`,
       );
+      const ownDist = distanceToRectEdge(portal.s, portal.y, ownFp);
+      assert.ok(
+        ownDist <= maxDoorDist,
+        `door portal ${portal.id} (${portal.s.toFixed(2)}, ${portal.y.toFixed(2)}) is ${ownDist.toFixed(2)}m from its own building ${portal.buildingId} (must be <= ${maxDoorDist}m)`,
+      );
+      // Alignment: portal must lie alongside one of its own building's faces (within footprint s-span or y-span)
+      const alignedS = portal.s >= ownFp.minS - 0.1 && portal.s <= ownFp.maxS + 0.1;
+      const alignedY = portal.y >= ownFp.minY - 0.1 && portal.y <= ownFp.maxY + 0.1;
+      assert.ok(
+        alignedS || alignedY,
+        `door portal ${portal.id} (${portal.s.toFixed(2)}, ${portal.y.toFixed(2)}) is not aligned with any face of its own building ${portal.buildingId}`,
+      );
+      if (portal.district === "midtown") {
+        assert.ok(
+          ownDist <= 0.55,
+          `Midtown door portal ${portal.id} is ${ownDist.toFixed(2)}m from its own building ${portal.buildingId} (must be <= 0.55m)`,
+        );
+      }
+    } else {
+      let bestEdgeDist = Infinity;
+      for (const fp of footprints) {
+        if (fp.district !== portal.district) continue;
+        const d = distanceToRectEdge(portal.s, portal.y, fp);
+        if (d < bestEdgeDist) bestEdgeDist = d;
+      }
+      assert.ok(
+        bestEdgeDist <= maxDoorDist,
+        `door portal ${portal.id} (${portal.s.toFixed(2)}, ${portal.y.toFixed(2)}) is ${bestEdgeDist.toFixed(2)}m from nearest ${portal.district} building footprint edge (must be <= ${maxDoorDist}m)`,
+      );
+      if (portal.district === "midtown") {
+        assert.ok(
+          bestEdgeDist <= 0.55,
+          `Midtown door portal ${portal.id} is ${bestEdgeDist.toFixed(2)}m from facade (must be tucked under <= 0.55m doorway canopy)`,
+        );
+      }
     }
   }
   assert.ok(

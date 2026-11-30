@@ -1,426 +1,84 @@
 import * as THREE from "three";
 import { RADIUS } from "./habitat.js";
-import { createFacadeMaterial } from "./civic-primitives.js";
-import { attachFacadeNightGlow } from "./atmosphere.js";
+import {
+  cylPoint,
+  cylNormalUp,
+  createFaceBatch,
+  createShopGlazingMaterial,
+  makeRepeatingFacade,
+  obstacleFromPrism,
+  emitSolidPrism,
+  setPropMatrix,
+} from "./kit-primitives.js";
 import { MIDTOWN_RESERVATIONS } from "./midtown-layout.js";
 
-function cylPoint(s, y, h) {
-  const theta = s / RADIUS;
-  const r = RADIUS - h;
-  return [r * Math.sin(theta), y, -r * Math.cos(theta)];
-}
-
-function cylNormalUp(s) {
-  const theta = s / RADIUS;
-  return [-Math.sin(theta), 0, Math.cos(theta)];
-}
-
-// Indexed geometry builder for merging static curved faces by material.
-function createFaceBatch({ withColor = false, withUv = true } = {}) {
-  const positions = [];
-  const normals = [];
-  const uvs = withUv ? [] : null;
-  const colors = withColor ? [] : null;
-  const indices = [];
-
-  function addQuad(a, b, c, d, uvCoords, colorRgb, explicitNormal = null) {
-    const baseIdx = positions.length / 3;
-    positions.push(
-      a[0], a[1], a[2],
-      b[0], b[1], b[2],
-      c[0], c[1], c[2],
-      d[0], d[1], d[2],
-    );
-    let nx, ny, nz;
-    if (explicitNormal) {
-      nx = explicitNormal[0];
-      ny = explicitNormal[1];
-      nz = explicitNormal[2];
-    } else {
-      const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
-      const acx = c[0] - a[0], acy = c[1] - a[1], acz = c[2] - a[2];
-      nx = aby * acz - abz * acy;
-      ny = abz * acx - abx * acz;
-      nz = abx * acy - aby * acx;
-      const len = Math.hypot(nx, ny, nz) || 1;
-      nx /= len;
-      ny /= len;
-      nz /= len;
-    }
-    for (let k = 0; k < 4; k++) {
-      normals.push(nx, ny, nz);
-    }
-    if (withUv) {
-      const uv = uvCoords || [0, 0, 1, 0, 1, 1, 0, 1];
-      uvs.push(uv[0], uv[1], uv[2], uv[3], uv[4], uv[5], uv[6], uv[7]);
-    }
-    if (withColor) {
-      const col = colorRgb || [1, 1, 1];
-      for (let k = 0; k < 4; k++) {
-        colors.push(col[0], col[1], col[2]);
-      }
-    }
-    indices.push(baseIdx, baseIdx + 1, baseIdx + 2, baseIdx, baseIdx + 2, baseIdx + 3);
+function createAwningMaterial() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  const stripes = 8;
+  const sw = canvas.width / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "#ffffff" : "#d8d4cc";
+    ctx.fillRect(i * sw, 0, sw, canvas.height);
   }
+  // Subtle lower hem shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.14)";
+  ctx.fillRect(0, canvas.height - 6, canvas.width, 6);
 
-  // Adds a hull-conforming curved surface strip at height h with smooth inward normals.
-  function addCurvedPatch(sMin, sMax, yMin, yMax, h, colorRgb = null, uvScale = 4, segsOverride = null) {
-    const width = sMax - sMin;
-    const depth = yMax - yMin;
-    if (width <= 0.001 || depth <= 0.001) return;
-    const segs = segsOverride ?? Math.max(1, Math.ceil(width / 2.2));
-    const startVert = positions.length / 3;
-    const col = colorRgb || [1, 1, 1];
-
-    for (let i = 0; i <= segs; i++) {
-      const t = i / segs;
-      const s = sMin + width * t;
-      const theta = s / RADIUS;
-      const sinT = Math.sin(theta);
-      const cosT = Math.cos(theta);
-      const r = RADIUS - h;
-      const x = r * sinT;
-      const z = -r * cosT;
-      const nx = -sinT;
-      const nz = cosT;
-
-      positions.push(x, yMin, z, x, yMax, z);
-      normals.push(nx, 0, nz, nx, 0, nz);
-      if (withUv) {
-        const u = (width * t) / uvScale;
-        const vMax = depth / uvScale;
-        uvs.push(u, 0, u, vMax);
-      }
-      if (withColor) {
-        colors.push(col[0], col[1], col[2], col[0], col[1], col[2]);
-      }
-      if (i < segs) {
-        const a = startVert + i * 2;
-        indices.push(a, a + 2, a + 3, a, a + 3, a + 1);
-      }
-    }
-  }
-
-  // Adds a curved radial prism's vertical walls and optional top cap.
-  function addCurvedPrism({
-    sMin,
-    sMax,
-    yMin,
-    yMax,
-    base,
-    height,
-    tileW = 20,
-    tileH = 24,
-    uOffset = 0,
-    colorRgb = null,
-    includeWalls = true,
-    includeTop = true,
-    topBatch = null,
-    topColorRgb = null,
-    segs: segsOverride = null,
-  }) {
-    const width = sMax - sMin;
-    const depth = yMax - yMin;
-    if (width <= 0.001 || depth <= 0.001 || height <= 0.001) return;
-    const top = base + height;
-    const segs = segsOverride ?? Math.max(1, Math.ceil(width / 2.2));
-    const vTop = height / tileH;
-
-    if (includeTop) {
-      const tb = topBatch || api;
-      tb.addCurvedPatch(sMin, sMax, yMin, yMax, top, topColorRgb || colorRgb, tileW, segs);
-    }
-
-    if (!includeWalls) return;
-
-    for (let i = 0; i < segs; i++) {
-      const t0 = i / segs;
-      const t1 = (i + 1) / segs;
-      const s0 = sMin + width * t0;
-      const s1 = sMin + width * t1;
-      const u0 = uOffset + (width * t0) / tileW;
-      const u1 = uOffset + (width * t1) / tileW;
-
-      // South wall (y = yMin, normal -Y)
-      addQuad(
-        cylPoint(s0, yMin, base),
-        cylPoint(s1, yMin, base),
-        cylPoint(s1, yMin, top),
-        cylPoint(s0, yMin, top),
-        [u0, 0, u1, 0, u1, vTop, u0, vTop],
-        colorRgb,
-      );
-
-      // North wall (y = yMax, normal +Y)
-      const nu0 = uOffset + (width * (1 - t1)) / tileW;
-      const nu1 = uOffset + (width * (1 - t0)) / tileW;
-      addQuad(
-        cylPoint(s1, yMax, base),
-        cylPoint(s0, yMax, base),
-        cylPoint(s0, yMax, top),
-        cylPoint(s1, yMax, top),
-        [nu0, 0, nu1, 0, nu1, vTop, nu0, vTop],
-        colorRgb,
-      );
-    }
-
-    const uDepth = depth / tileW;
-    // West wall (s = sMin, normal -X_tangent)
-    addQuad(
-      cylPoint(sMin, yMax, base),
-      cylPoint(sMin, yMin, base),
-      cylPoint(sMin, yMin, top),
-      cylPoint(sMin, yMax, top),
-      [uOffset, 0, uOffset + uDepth, 0, uOffset + uDepth, vTop, uOffset, vTop],
-      colorRgb,
-    );
-
-    // East wall (s = sMax, normal +X_tangent)
-    addQuad(
-      cylPoint(sMax, yMin, base),
-      cylPoint(sMax, yMax, base),
-      cylPoint(sMax, yMax, top),
-      cylPoint(sMax, yMin, top),
-      [uOffset, 0, uOffset + uDepth, 0, uOffset + uDepth, vTop, uOffset, vTop],
-      colorRgb,
-    );
-  }
-
-  // Adds a flush architectural panel on one exterior side of a curved prism.
-  function addWallPanel({
-    side,
-    sMin,
-    sMax,
-    yMin,
-    yMax,
-    base,
-    height,
-    offset = 0.035,
-    cornerMargin = 0,
-    tileW = 3.2,
-    tileH = 3.4,
-    uMin = null,
-    uMax = null,
-    colorRgb = null,
-  }) {
-    const top = base + height;
-    const vTop = height / tileH;
-    const uStart = uMin ?? 0;
-    if (side === "west") {
-      const s = sMin - offset;
-      const y0 = yMin + cornerMargin;
-      const y1 = yMax - cornerMargin;
-      const span = y1 - y0;
-      if (span <= 0.2) return;
-      const uEnd = uMax ?? span / tileW;
-      addQuad(
-        cylPoint(s, y1, base),
-        cylPoint(s, y0, base),
-        cylPoint(s, y0, top),
-        cylPoint(s, y1, top),
-        [uStart, 0, uEnd, 0, uEnd, vTop, uStart, vTop],
-        colorRgb,
-      );
-    } else if (side === "east") {
-      const s = sMax + offset;
-      const y0 = yMin + cornerMargin;
-      const y1 = yMax - cornerMargin;
-      const span = y1 - y0;
-      if (span <= 0.2) return;
-      const uEnd = uMax ?? span / tileW;
-      addQuad(
-        cylPoint(s, y0, base),
-        cylPoint(s, y1, base),
-        cylPoint(s, y1, top),
-        cylPoint(s, y0, top),
-        [uStart, 0, uEnd, 0, uEnd, vTop, uStart, vTop],
-        colorRgb,
-      );
-    } else if (side === "south") {
-      const y = yMin - offset;
-      const s0 = sMin + cornerMargin;
-      const s1 = sMax - cornerMargin;
-      const span = s1 - s0;
-      if (span <= 0.2) return;
-      const uEnd = uMax ?? span / tileW;
-      const segs = Math.max(1, Math.ceil(span / 2.2));
-      for (let i = 0; i < segs; i++) {
-        const a = s0 + (span * i) / segs;
-        const b = s0 + (span * (i + 1)) / segs;
-        const u0 = uStart + ((uEnd - uStart) * i) / segs;
-        const u1 = uStart + ((uEnd - uStart) * (i + 1)) / segs;
-        addQuad(
-          cylPoint(a, y, base),
-          cylPoint(b, y, base),
-          cylPoint(b, y, top),
-          cylPoint(a, y, top),
-          [u0, 0, u1, 0, u1, vTop, u0, vTop],
-          colorRgb,
-        );
-      }
-    } else if (side === "north") {
-      const y = yMax + offset;
-      const s0 = sMin + cornerMargin;
-      const s1 = sMax - cornerMargin;
-      const span = s1 - s0;
-      if (span <= 0.2) return;
-      const uEnd = uMax ?? span / tileW;
-      const segs = Math.max(1, Math.ceil(span / 2.2));
-      for (let i = 0; i < segs; i++) {
-        const a = s0 + (span * i) / segs;
-        const b = s0 + (span * (i + 1)) / segs;
-        const u0 = uStart + ((uEnd - uStart) * (segs - i - 1)) / segs;
-        const u1 = uStart + ((uEnd - uStart) * (segs - i)) / segs;
-        addQuad(
-          cylPoint(b, y, base),
-          cylPoint(a, y, base),
-          cylPoint(a, y, top),
-          cylPoint(b, y, top),
-          [u0, 0, u1, 0, u1, vTop, u0, vTop],
-          colorRgb,
-        );
-      }
-    }
-  }
-
-  function toMesh(material, name) {
-    if (indices.length === 0) return null;
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-    if (withUv) {
-      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    }
-    if (withColor) {
-      geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-    }
-    geometry.setIndex(indices);
-    geometry.computeBoundingBox();
-    geometry.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = name;
-    return mesh;
-  }
-
-  const api = { addQuad, addCurvedPatch, addCurvedPrism, addWallPanel, toMesh };
-  return api;
-}
-
-// Shopfront glazing atlas with warm interior silhouettes and matching nightGlow emissive map.
-function createShopGlazingMaterial() {
-  const dayCanvas = document.createElement("canvas");
-  dayCanvas.width = dayCanvas.height = 512;
-  const ctx = dayCanvas.getContext("2d");
-
-  const nightCanvas = document.createElement("canvas");
-  nightCanvas.width = nightCanvas.height = 512;
-  const nctx = nightCanvas.getContext("2d");
-  nctx.fillStyle = "#000000";
-  nctx.fillRect(0, 0, 512, 512);
-
-  // Dark bronze-teal storefront frame surround
-  ctx.fillStyle = "#203337";
-  ctx.fillRect(0, 0, 512, 512);
-
-  const bays = 4;
-  const bayW = 512 / bays;
-  const interiorColors = ["#d9b57c", "#caa374", "#b8c7be", "#e2be84"];
-  const nightColors = ["#ffcf7a", "#ffd996", "#ffe3a8", "#ffc46e"];
-
-  for (let i = 0; i < bays; i++) {
-    const x = i * bayW;
-    const gx = x + 10;
-    const gw = bayW - 20;
-
-    // Transom pane (upper band)
-    const ty = 14;
-    const th = 78;
-    ctx.fillStyle = "#29474d";
-    ctx.fillRect(gx, ty, gw, th);
-    ctx.fillStyle = "rgba(235, 222, 192, 0.24)";
-    ctx.fillRect(gx + 4, ty + 4, gw - 8, th - 8);
-
-    // Main display glass
-    const gy = 108;
-    const gh = 372;
-    const grad = ctx.createLinearGradient(gx, gy, gx, gy + gh);
-    grad.addColorStop(0, "#1c3840");
-    grad.addColorStop(0.55, "#2b4d52");
-    grad.addColorStop(1, interiorColors[i % interiorColors.length]);
-    ctx.fillStyle = grad;
-    ctx.fillRect(gx, gy, gw, gh);
-
-    // Subtle interior counter / display shelving silhouette
-    ctx.fillStyle = "rgba(22, 34, 36, 0.36)";
-    ctx.fillRect(gx + 10, gy + gh * 0.62, gw - 20, 12);
-    ctx.fillRect(gx + 14, gy + gh * 0.34, gw - 28, 7);
-
-    // Glass reflection diagonal
-    ctx.fillStyle = "rgba(222, 242, 240, 0.14)";
-    ctx.beginPath();
-    ctx.moveTo(gx + 6, gy + 6);
-    ctx.lineTo(gx + gw * 0.55, gy + 6);
-    ctx.lineTo(gx + gw * 0.25, gy + gh - 6);
-    ctx.lineTo(gx + 6, gy + gh - 6);
-    ctx.closePath();
-    ctx.fill();
-
-    // Night emissive glow (most storefronts warmly lit, subtle bay-to-bay variation)
-    const lit = i !== 2 ? 0.92 : 0.42;
-    nctx.save();
-    nctx.globalAlpha = lit;
-    nctx.fillStyle = nightColors[i % nightColors.length];
-    nctx.fillRect(gx + 3, ty + 3, gw - 6, th - 6);
-    nctx.fillRect(gx + 3, gy + 3, gw - 6, gh - 10);
-    // Warm falloff gradient from upper interior ceiling
-    nctx.fillStyle = "rgba(0, 0, 0, 0.22)";
-    nctx.fillRect(gx + 3, gy + gh * 0.64, gw - 6, gh * 0.34);
-    nctx.restore();
-  }
-
-  // Mullion horizontal rail
-  ctx.fillStyle = "#17272a";
-  ctx.fillRect(0, 96, 512, 10);
-  ctx.fillRect(0, 484, 512, 28);
-
-  const map = new THREE.CanvasTexture(dayCanvas);
+  const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.ClampToEdgeWrapping;
   map.anisotropy = 4;
 
-  const emissiveMap = new THREE.CanvasTexture(nightCanvas);
-  emissiveMap.colorSpace = THREE.SRGBColorSpace;
-  emissiveMap.wrapS = THREE.RepeatWrapping;
-  emissiveMap.wrapT = THREE.ClampToEdgeWrapping;
-  emissiveMap.anisotropy = 4;
-
-  const mat = new THREE.MeshStandardMaterial({
+  return new THREE.MeshStandardMaterial({
     map,
-    emissive: 0xffffff,
-    emissiveMap,
-    emissiveIntensity: 0,
-    roughness: 0.34,
-    metalness: 0.22,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -2,
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.78,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
   });
-  mat.userData.nightGlow = {
-    baseEmissiveIntensity: 0,
-    nightEmissiveIntensity: 1.45,
-  };
-  return mat;
 }
 
-function makeRepeatingFacade(wallHex, winHex, cols, rows, style, seed, nightIntensity) {
-  const mat = createFacadeMaterial(wallHex, winHex, cols, rows, style);
-  attachFacadeNightGlow(mat, cols, rows, style, seed, nightIntensity);
-  mat.map.wrapS = THREE.RepeatWrapping;
-  mat.map.wrapT = THREE.RepeatWrapping;
-  mat.emissiveMap.wrapS = THREE.RepeatWrapping;
-  mat.emissiveMap.wrapT = THREE.RepeatWrapping;
-  return mat;
+function createPavingTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  // Warm neutral stone base with subtle grout lines & ashlar/sett variation
+  ctx.fillStyle = "#b8b4ac";
+  ctx.fillRect(0, 0, 256, 256);
+
+  const rows = 8;
+  const cols = 4;
+  const rh = 256 / rows;
+  const cw = 256 / cols;
+  const tones = ["#dedad2", "#cfcbc2", "#e6e2da", "#c7c3b9", "#d6d2c9"];
+  for (let r = 0; r < rows; r++) {
+    const offset = (r % 2) * (cw * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const x = c * cw + offset;
+      const y = r * rh;
+      const idx = Math.abs(r * 7 + c * 13) % tones.length;
+      ctx.fillStyle = tones[idx];
+      ctx.fillRect(x + 2, y + 2, cw - 4, rh - 4);
+    }
+  }
+  // Subtle mortar joints
+  ctx.fillStyle = "rgba(45, 42, 38, 0.22)";
+  for (let r = 0; r < rows; r++) {
+    ctx.fillRect(0, r * rh, 256, 2);
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  return map;
 }
 
 function createKitMaterials() {
@@ -455,14 +113,15 @@ function createKitMaterials() {
       metalness: 0.04,
     }),
     sidewalkStone: new THREE.MeshStandardMaterial({
+      map: createPavingTexture(),
       color: 0xffffff,
       vertexColors: true,
-      roughness: 0.86,
+      roughness: 0.9,
       metalness: 0.04,
     }),
     kerbStone: new THREE.MeshStandardMaterial({
-      color: 0xb7b2a2,
-      roughness: 0.84,
+      color: 0x7c766a,
+      roughness: 0.86,
       metalness: 0.05,
     }),
     crossingPaint: new THREE.MeshStandardMaterial({
@@ -485,10 +144,22 @@ function createKitMaterials() {
       roughness: 0.56,
       metalness: 0.24,
     }),
-    facadeResidential: makeRepeatingFacade("#dcd0bc", "#1f444c", 8, 8, "residential", 311, 1.38),
-    facadeOffice: makeRepeatingFacade("#c7d0d2", "#183b47", 8, 8, "tower", 419, 1.42),
-    facadeWorkshop: makeRepeatingFacade("#c9bfb0", "#224348", 6, 6, "workshop", 521, 1.25),
-    facadeLibrary: makeRepeatingFacade("#e0d6c2", "#1a3c45", 8, 6, "library", 617, 1.48),
+    facadeResidential: Object.assign(makeRepeatingFacade("#dcd0bc", "#1f444c", 8, 8, "residential", 311, 1.38), { vertexColors: true }),
+    facadeOffice: Object.assign(makeRepeatingFacade("#c7d0d2", "#183b47", 8, 8, "tower", 419, 1.42), { vertexColors: true }),
+    facadeWorkshop: Object.assign(makeRepeatingFacade("#c9bfb0", "#224348", 6, 6, "workshop", 521, 1.25), { vertexColors: true }),
+    facadeLibrary: Object.assign(makeRepeatingFacade("#e0d6c2", "#1a3c45", 8, 6, "library", 617, 1.48), { vertexColors: true }),
+    awningFabric: createAwningMaterial(),
+    streetFurniture: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.74,
+      metalness: 0.1,
+    }),
+    streetMetal: new THREE.MeshStandardMaterial({
+      color: 0x263f43,
+      roughness: 0.48,
+      metalness: 0.45,
+    }),
     shopGlazing: createShopGlazingMaterial(),
     foundryAccent,
     treeTrunk: new THREE.MeshStandardMaterial({
@@ -664,12 +335,13 @@ function buildPavingAndCrossings(layout, batches) {
   const nsRoads = layout.streets.filter((st) => Math.abs(st.from.s - st.to.s) < 1e-4);
   const ewRoads = layout.streets.filter((st) => Math.abs(st.from.y - st.to.y) < 1e-4);
 
-  const COL_SIDEWALK = [0.84, 0.8, 0.72];
-  const COL_AVENUE_CENTER = [0.8, 0.77, 0.7];
-  const COL_AVENUE_WALK = [0.73, 0.72, 0.67];
-  const COL_STATION_PLAZA = [0.87, 0.83, 0.75];
-  const COL_FOUNDRY_SQUARE = [0.89, 0.82, 0.7];
-
+  const COL_SIDEWALK = [0.46, 0.42, 0.36];
+  const COL_AVENUE_SETT_A = [0.35, 0.32, 0.28];
+  const COL_AVENUE_SETT_B = [0.25, 0.23, 0.20];
+  const COL_AVENUE_SETT_C = [0.42, 0.38, 0.33];
+  const COL_AVENUE_WALK = [0.40, 0.37, 0.32];
+  const COL_STATION_PLAZA = [0.48, 0.43, 0.36];
+  const COL_FOUNDRY_SQUARE = [0.50, 0.43, 0.33];
   for (let i = 0; i < sCuts.length - 1; i++) {
     const s0 = sCuts[i];
     const s1 = sCuts[i + 1];
@@ -693,16 +365,27 @@ function buildPavingAndCrossings(layout, batches) {
         continue;
       }
 
-      // Central pedestrian avenue strip (|s| < 8) and its flush sidewalks (8 <= |s| < 12)
+      // Central pedestrian avenue strip (|s| < 8): banded stone-sett paving tones along y, no extra draw calls
       if (Math.abs(sMid) < 8) {
-        batches.sidewalks.addCurvedPatch(s0, s1, y0, y1, 0.02, COL_AVENUE_CENTER, 4);
+        const bandStep = 3.0;
+        const yStartBand = Math.floor(y0 / bandStep) * bandStep;
+        const settColors = [COL_AVENUE_SETT_A, COL_AVENUE_SETT_B, COL_AVENUE_SETT_C];
+        for (let by = yStartBand; by < y1 - 0.01; by += bandStep) {
+          const segY0 = Math.max(y0, by);
+          const segY1 = Math.min(y1, by + bandStep);
+          if (segY1 - segY0 < 0.05) continue;
+          const bandIdx = Math.abs(Math.round(by / bandStep)) % settColors.length;
+          batches.sidewalks.addCurvedPatch(s0, s1, segY0, segY1, 0.02, settColors[bandIdx], 2.0);
+        }
         continue;
       }
       if (Math.abs(sMid) < 12) {
-        batches.sidewalks.addCurvedPatch(s0, s1, y0, y1, 0.02, COL_AVENUE_WALK, 4);
+        // Extend 0.06 m under the s = +-12 step so terrain never peeks through the 3.5 cm riser
+        const extS0 = sMid < 0 && Math.abs(s0 + 12) < 0.05 ? s0 - 0.06 : s0;
+        const extS1 = sMid > 0 && Math.abs(s1 - 12) < 0.05 ? s1 + 0.06 : s1;
+        batches.sidewalks.addCurvedPatch(extS0, extS1, y0, y1, 0.02, COL_AVENUE_WALK, 2.5);
         continue;
       }
-
       let isRoad = false;
       for (const st of nsRoads) {
         if (st.width < 12 && Math.abs(sMid - st.from.s) < st.width * 0.5) {
@@ -735,8 +418,14 @@ function buildPavingAndCrossings(layout, batches) {
           y1,
           0.055,
           inFoundry ? COL_FOUNDRY_SQUARE : COL_SIDEWALK,
-          4,
+          2.5,
         );
+        // Close the 3.5 cm step between block sidewalk (h = 0.055) and avenue walk (h = 0.02) at s = +-12
+        if (Math.abs(s0 - 12) < 0.05) {
+          batches.kerbs.addCurvedPrism({ sMin: 11.96, sMax: 12.12, yMin: y0, yMax: y1, base: 0.02, height: 0.038, tileW: 2, tileH: 1 });
+        } else if (Math.abs(s1 + 12) < 0.05) {
+          batches.kerbs.addCurvedPrism({ sMin: -12.12, sMax: -11.96, yMin: y0, yMax: y1, base: 0.02, height: 0.038, tileW: 2, tileH: 1 });
+        }
       }
     }
   }
@@ -862,6 +551,22 @@ const ROOF_PALETTES = {
   ],
 };
 
+
+// Per-building upper-facade vertex color tints (multiplied with repeating facade texture).
+const FACADE_TINTS = [
+  [1.0, 0.97, 0.91],  // warm cream
+  [1.0, 0.85, 0.77],  // terracotta
+  [0.98, 0.91, 0.80], // sandstone
+  [0.87, 0.94, 0.87], // sage
+  [0.86, 0.90, 0.95], // slate
+];
+
+const AWNING_PALETTE = [
+  [0.82, 0.36, 0.28], // terracotta
+  [0.24, 0.50, 0.38], // forest sage
+  [0.24, 0.36, 0.54], // maritime navy
+  [0.84, 0.62, 0.26], // warm ochre
+];
 function facadeConfigForStyle(style) {
   if (style === "offices" || style === "stepped-tower") {
     return { bucket: "office", tileW: 19.2, tileH: 27.2, cols: 8 };
@@ -894,24 +599,6 @@ function exposedSidesForLot(lotRect, blockRect) {
   return sides;
 }
 
-function obstacleFromPrism({ sMin, sMax, yMin, yMax, base, height }) {
-  return {
-    theta: ((sMin + sMax) * 0.5) / RADIUS,
-    y: (yMin + yMax) * 0.5,
-    width: sMax - sMin,
-    depth: yMax - yMin,
-    height,
-    base,
-  };
-}
-
-function emitSolidPrism(batch, obstacles, spec) {
-  if (batch) {
-    batch.addCurvedPrism(spec);
-  }
-  obstacles.push(obstacleFromPrism(spec));
-}
-
 function buildBuildingsAndFoundryLandmark(layout, sideBatches, obstacles) {
   const lotById = new Map(layout.lots.map((l) => [l.id, l]));
   const blockById = new Map(layout.blocks.map((b) => [b.id, b]));
@@ -927,12 +614,13 @@ function buildBuildingsAndFoundryLandmark(layout, sideBatches, obstacles) {
     const roofPal = ROOF_PALETTES[bldg.style] || ROOF_PALETTES.apartments;
     const podColor = podPal[h % podPal.length];
     const roofColor = roofPal[(h >>> 4) % roofPal.length];
+    const facadeTint = FACADE_TINTS[(h >>> 10) % FACADE_TINTS.length];
+    const awningColor = AWNING_PALETTE[(h >>> 14) % AWNING_PALETTE.length];
     const bandColor = [
       Math.min(1, podColor[0] * 1.06),
       Math.min(1, podColor[1] * 1.06),
       Math.min(1, podColor[2] * 1.06),
     ];
-
     const facadeCfg = facadeConfigForStyle(bldg.style);
     const facadeBatch = sb?.[facadeCfg.bucket] ?? null;
     const uOffset = ((h >>> 8) % facadeCfg.cols) / facadeCfg.cols;
@@ -1177,7 +865,7 @@ function buildBuildingsAndFoundryLandmark(layout, sideBatches, obstacles) {
           });
         }
       } else {
-        // Recessed upper architectural body with metre-based repeating facade UVs
+        // Recessed upper architectural body with metre-based repeating facade UVs + per-building warmth tint
         emitSolidPrism(facadeBatch, obstacles, {
           sMin: r.sMin,
           sMax: r.sMax,
@@ -1188,12 +876,12 @@ function buildBuildingsAndFoundryLandmark(layout, sideBatches, obstacles) {
           tileW: facadeCfg.tileW,
           tileH: facadeCfg.tileH,
           uOffset: uOffset + ti * 0.25,
+          colorRgb: facadeTint,
           includeWalls: true,
           includeTop: true,
           topBatch: sb?.roof ?? null,
           topColorRgb: roofColor,
         });
-
         // Projecting cornice collar at the top of each upper body (decorative, no collider)
         if (sb) {
           sb.podium.addCurvedPrism({
@@ -1322,6 +1010,51 @@ function buildBuildingsAndFoundryLandmark(layout, sideBatches, obstacles) {
           colorRgb: roofColor,
         });
       }
+
+      // 4. Striped shopfront awnings on exposed podium street faces (h = 2.68..3.18 m > 2.4 m, no collider)
+      if (
+        sideBatches?.awnings &&
+        (bldg.style === "row-shops" || bldg.style === "apartments" || bldg.style === "offices") &&
+        podium.height >= 3.8
+      ) {
+        const awnBatch = sideBatches.awnings;
+        const topH = Math.min(podium.height - 0.6, 3.18);
+        const botH = topH - 0.44;
+        const valH = botH - 0.16;
+        const proj = 1.1;
+        const margin = 0.85;
+        for (const side of exposedSides) {
+          if (side === "west" || side === "east") {
+            const y0 = pr.yMin + margin;
+            const y1 = pr.yMax - margin;
+            if (y1 - y0 < 2.5) continue;
+            const sWall = side === "west" ? pr.sMin - 0.04 : pr.sMax + 0.04;
+            const sOut = side === "west" ? pr.sMin - proj : pr.sMax + proj;
+            const uSpan = (y1 - y0) / 1.4;
+            if (side === "west") {
+              awnBatch.addQuad(cylPoint(sWall, y1, topH), cylPoint(sWall, y0, topH), cylPoint(sOut, y0, botH), cylPoint(sOut, y1, botH), [0, 0, uSpan, 0, uSpan, 1, 0, 1], awningColor);
+              awnBatch.addQuad(cylPoint(sOut, y1, botH), cylPoint(sOut, y0, botH), cylPoint(sOut, y0, valH), cylPoint(sOut, y1, valH), [0, 0.8, uSpan, 0.8, uSpan, 1, 0, 1], awningColor);
+            } else {
+              awnBatch.addQuad(cylPoint(sWall, y0, topH), cylPoint(sWall, y1, topH), cylPoint(sOut, y1, botH), cylPoint(sOut, y0, botH), [0, 0, uSpan, 0, uSpan, 1, 0, 1], awningColor);
+              awnBatch.addQuad(cylPoint(sOut, y0, botH), cylPoint(sOut, y1, botH), cylPoint(sOut, y1, valH), cylPoint(sOut, y0, valH), [0, 0.8, uSpan, 0.8, uSpan, 1, 0, 1], awningColor);
+            }
+          } else {
+            const s0 = pr.sMin + margin;
+            const s1 = pr.sMax - margin;
+            if (s1 - s0 < 2.5) continue;
+            const yWall = side === "south" ? pr.yMin - 0.04 : pr.yMax + 0.04;
+            const yOut = side === "south" ? pr.yMin - proj : pr.yMax + proj;
+            const uSpan = (s1 - s0) / 1.4;
+            if (side === "south") {
+              awnBatch.addQuad(cylPoint(s0, yWall, topH), cylPoint(s1, yWall, topH), cylPoint(s1, yOut, botH), cylPoint(s0, yOut, botH), [0, 0, uSpan, 0, uSpan, 1, 0, 1], awningColor);
+              awnBatch.addQuad(cylPoint(s0, yOut, botH), cylPoint(s1, yOut, botH), cylPoint(s1, yOut, valH), cylPoint(s0, yOut, valH), [0, 0.8, uSpan, 0.8, uSpan, 1, 0, 1], awningColor);
+            } else {
+              awnBatch.addQuad(cylPoint(s1, yWall, topH), cylPoint(s0, yWall, topH), cylPoint(s0, yOut, botH), cylPoint(s1, yOut, botH), [0, 0, uSpan, 0, uSpan, 1, 0, 1], awningColor);
+              awnBatch.addQuad(cylPoint(s1, yOut, botH), cylPoint(s0, yOut, botH), cylPoint(s0, yOut, valH), cylPoint(s1, yOut, valH), [0, 0.8, uSpan, 0.8, uSpan, 1, 0, 1], awningColor);
+            }
+          }
+        }
+      }
     }
   }
 
@@ -1427,16 +1160,112 @@ function propGroups(layout) {
   const trees = [];
   const lamps = [];
   const benches = [];
+  const planters = [];
+  const cafeTables = [];
+  const kiosks = [];
+  const bikeRacks = [];
   for (const p of layout.props) {
     if (p.kind === "tree") trees.push(p);
     else if (p.kind === "lamp") lamps.push(p);
     else if (p.kind === "bench") benches.push(p);
+    else if (p.kind === "planter") planters.push(p);
+    else if (p.kind === "cafe-table") cafeTables.push(p);
+    else if (p.kind === "kiosk") kiosks.push(p);
+    else if (p.kind === "bike-rack") bikeRacks.push(p);
   }
-  return { trees, lamps, benches };
+  return { trees, lamps, benches, planters, cafeTables, kiosks, bikeRacks };
+}
+function pushCafeTableObstacles(obstacles, c) {
+  // Table pedestal + parasol pole (0..2.48 m)
+  obstacles.push({
+    theta: c.s / RADIUS,
+    y: c.y,
+    width: 0.1,
+    depth: 0.1,
+    height: 2.48,
+    base: 0,
+  });
+  // Table top (0.74..0.80 m)
+  obstacles.push({
+    theta: c.s / RADIUS,
+    y: c.y,
+    width: 0.84,
+    depth: 0.84,
+    height: 0.06,
+    base: 0.74,
+  });
+  // Two café chairs north & south of table (0..0.83 m)
+  for (const dy of [-0.62, 0.62]) {
+    obstacles.push({
+      theta: c.s / RADIUS,
+      y: c.y + dy,
+      width: 0.44,
+      depth: 0.44,
+      height: 0.83,
+      base: 0,
+    });
+  }
+  // Parasol canopy overhead (2.18..2.54 m)
+  obstacles.push({
+    theta: c.s / RADIUS,
+    y: c.y,
+    width: 1.76,
+    depth: 1.76,
+    height: 0.36,
+    base: 2.18,
+  });
 }
 
+
 function collectPropObstacles(layout, obstacles) {
-  const { trees, lamps, benches } = propGroups(layout);
+  const { trees, lamps, benches, planters, cafeTables, kiosks, bikeRacks } = propGroups(layout);
+  for (const bed of layout.medianBeds || []) {
+    obstacles.push(
+      obstacleFromPrism({
+        sMin: bed.sMin,
+        sMax: bed.sMax,
+        yMin: bed.yMin,
+        yMax: bed.yMax,
+        base: 0,
+        height: bed.height,
+      }),
+    );
+  }
+  for (const p of planters) {
+    obstacles.push({
+      theta: p.s / RADIUS,
+      y: p.y,
+      width: 0.9,
+      depth: 0.9,
+      height: 0.56,
+      base: 0,
+    });
+  }
+  for (const c of cafeTables) {
+    pushCafeTableObstacles(obstacles, c);
+  }
+  for (const k of kiosks) {
+    const rotated90 = Math.abs(Math.sin(k.heading)) > 0.7;
+    obstacles.push({
+      theta: k.s / RADIUS,
+      y: k.y,
+      width: rotated90 ? 1.45 : 2.5,
+      depth: rotated90 ? 2.5 : 1.45,
+      height: 2.55,
+      base: 0,
+    });
+  }
+  for (const r of bikeRacks) {
+    const rotated90 = Math.abs(Math.sin(r.heading)) > 0.7;
+    obstacles.push({
+      theta: r.s / RADIUS,
+      y: r.y,
+      width: rotated90 ? 0.65 : 1.85,
+      depth: rotated90 ? 1.85 : 0.65,
+      height: 0.78,
+      base: 0,
+    });
+  }
   for (let i = 0; i < trees.length; i++) {
     const t = trees[i];
     const sc = 0.92 + ((i * 37) % 10) * 0.025;
@@ -1482,54 +1311,232 @@ export function collectCityBlockObstacles(layout) {
   return obstacles;
 }
 
-// Composes a local-to-world matrix aligned with the cylinder hull at (s, y, base), rotated by heading around inward up.
-const _frameMat = new THREE.Matrix4();
-const _rotMat = new THREE.Matrix4();
-const _localMat = new THREE.Matrix4();
-const _scaleVec = new THREE.Vector3();
-const _posVec = new THREE.Vector3();
-const _quat = new THREE.Quaternion();
-
-function setPropMatrix(out, s, y, base, heading, lx, ly, lz, sx, sy, sz) {
-  const theta = s / RADIUS;
-  const c = Math.cos(theta);
-  const sn = Math.sin(theta);
-  const r = RADIUS - base;
-  _frameMat.set(
-    c, 0, -sn, r * sn,
-    0, 1, 0, y,
-    sn, 0, c, -r * c,
-    0, 0, 0, 1,
-  );
-  _rotMat.makeRotationZ(heading);
-  _posVec.set(lx, ly, lz);
-  _scaleVec.set(sx, sy, sz);
-  _localMat.compose(_posVec, _quat, _scaleVec);
-  out.copy(_frameMat).multiply(_rotMat).multiply(_localMat);
-  return out;
-}
-
-function buildInstancedProps(noShadowGroup, layout, mats, obstacles) {
-  const trees = [];
-  const lamps = [];
-  const benches = [];
-
-  for (const p of layout.props) {
-    if (p.kind === "tree") trees.push(p);
-    else if (p.kind === "lamp") lamps.push(p);
-    else if (p.kind === "bench") benches.push(p);
-  }
-
+function buildInstancedProps(noShadowGroup, layout, mats, groundBatches, furnitureBatch, metalBatch, obstacles) {
+  const { trees, lamps, benches, planters, cafeTables, kiosks, bikeRacks } = propGroups(layout);
   const m = new THREE.Matrix4();
 
-  // 1. Instanced Street Trees (trunks solid, canopies walk-through)
-  if (trees.length > 0) {
+  // Collect shrub clusters for median beds and planters (reuses midtown_tree_canopies, 0 extra draw calls)
+  const shrubSpots = [];
+  const COL_SOIL = [0.27, 0.21, 0.16];
+  const COL_PLANTER_STONE = [0.76, 0.72, 0.64];
+  const COL_TABLE_WOOD = [0.74, 0.56, 0.38];
+  const COL_CHAIR_SEAT = [0.66, 0.48, 0.32];
+  const COL_KIOSK_BODY = [0.22, 0.38, 0.40];
+  const COL_KIOSK_COUNTER = [0.80, 0.66, 0.46];
+  const COL_KIOSK_ROOF = [0.78, 0.74, 0.65];
+  const PARASOL_COLORS = [
+    [0.92, 0.88, 0.78], // warm cream
+    [0.82, 0.38, 0.28], // terracotta
+    [0.34, 0.54, 0.42], // sage
+    [0.26, 0.38, 0.56], // navy
+  ];
+
+  // 0. Planted median beds (kerbs in groundBatches.kerbs, soil in furnitureBatch, shrubs in tree canopies)
+  for (const bed of layout.medianBeds || []) {
+    emitSolidPrism(groundBatches.kerbs, obstacles, {
+      sMin: bed.sMin,
+      sMax: bed.sMax,
+      yMin: bed.yMin,
+      yMax: bed.yMax,
+      base: 0,
+      height: bed.height,
+      tileW: 2,
+      tileH: 1,
+    });
+    furnitureBatch.addCurvedPatch(
+      bed.sMin + 0.16,
+      bed.sMax - 0.16,
+      bed.yMin + 0.16,
+      bed.yMax - 0.16,
+      bed.height + 0.008,
+      COL_SOIL,
+      2,
+    );
+    for (let sy = bed.yMin + 1.6; sy <= bed.yMax - 1.6; sy += 2.6) {
+      shrubSpots.push({ s: -0.42, y: sy, base: bed.height, sx: 0.95, sy: 1.05, sz: 0.62 });
+      shrubSpots.push({ s: 0.42, y: sy + 0.6, base: bed.height, sx: 0.9, sy: 0.95, sz: 0.56 });
+    }
+  }
+
+  // 0b. Street planters
+  for (const p of planters) {
+    furnitureBatch.addCurvedPrism({
+      sMin: p.s - 0.45,
+      sMax: p.s + 0.45,
+      yMin: p.y - 0.45,
+      yMax: p.y + 0.45,
+      base: 0,
+      height: 0.56,
+      colorRgb: COL_PLANTER_STONE,
+      topColorRgb: COL_SOIL,
+    });
+    obstacles.push({
+      theta: p.s / RADIUS,
+      y: p.y,
+      width: 0.9,
+      depth: 0.9,
+      height: 0.56,
+      base: 0,
+    });
+    shrubSpots.push({ s: p.s, y: p.y, base: 0.54, sx: 0.95, sy: 0.95, sz: 0.68 });
+  }
+
+  // 0c. Café tables with chairs & parasols
+  for (let i = 0; i < cafeTables.length; i++) {
+    const c = cafeTables[i];
+    const pCol = PARASOL_COLORS[i % PARASOL_COLORS.length];
+    // Table pedestal + parasol pole
+    metalBatch.addCurvedPrism({ sMin: c.s - 0.05, sMax: c.s + 0.05, yMin: c.y - 0.05, yMax: c.y + 0.05, base: 0, height: 2.48 });
+    // Table top
+    furnitureBatch.addCurvedPrism({
+      sMin: c.s - 0.42,
+      sMax: c.s + 0.42,
+      yMin: c.y - 0.42,
+      yMax: c.y + 0.42,
+      base: 0.74,
+      height: 0.06,
+      colorRgb: COL_TABLE_WOOD,
+    });
+    // Two café chairs (north and south of table)
+    for (const dy of [-0.62, 0.62]) {
+      const cy = c.y + dy;
+      metalBatch.addCurvedPrism({ sMin: c.s - 0.18, sMax: c.s + 0.18, yMin: cy - 0.18, yMax: cy + 0.18, base: 0, height: 0.42 });
+      furnitureBatch.addCurvedPrism({
+        sMin: c.s - 0.22,
+        sMax: c.s + 0.22,
+        yMin: cy - 0.22,
+        yMax: cy + 0.22,
+        base: 0.42,
+        height: 0.05,
+        colorRgb: COL_CHAIR_SEAT,
+      });
+      const by0 = dy < 0 ? cy - 0.22 : cy + 0.16;
+      furnitureBatch.addCurvedPrism({
+        sMin: c.s - 0.22,
+        sMax: c.s + 0.22,
+        yMin: by0,
+        yMax: by0 + 0.06,
+        base: 0.47,
+        height: 0.36,
+        colorRgb: COL_CHAIR_SEAT,
+      });
+    }
+    // Parasol canopy (sloped hip)
+    const pr = 0.88;
+    const eaveH = 2.18;
+    const apexH = 2.54;
+    const apex = cylPoint(c.s, c.y, apexH);
+    const nw = cylPoint(c.s - pr, c.y + pr, eaveH);
+    const ne = cylPoint(c.s + pr, c.y + pr, eaveH);
+    const se = cylPoint(c.s + pr, c.y - pr, eaveH);
+    const sw = cylPoint(c.s - pr, c.y - pr, eaveH);
+    furnitureBatch.addQuad(sw, se, apex, apex, null, pCol);
+    furnitureBatch.addQuad(se, ne, apex, apex, null, pCol);
+    furnitureBatch.addQuad(ne, nw, apex, apex, null, pCol);
+    furnitureBatch.addQuad(nw, sw, apex, apex, null, pCol);
+
+    pushCafeTableObstacles(obstacles, c);
+  }
+
+  // 0d. Two street kiosks
+  for (const k of kiosks) {
+    const rotated90 = Math.abs(Math.sin(k.heading)) > 0.7;
+    const hw = (rotated90 ? 1.45 : 2.5) * 0.5;
+    const hd = (rotated90 ? 2.5 : 1.45) * 0.5;
+    // Lower kiosk body
+    furnitureBatch.addCurvedPrism({
+      sMin: k.s - hw,
+      sMax: k.s + hw,
+      yMin: k.y - hd,
+      yMax: k.y + hd,
+      base: 0,
+      height: 1.05,
+      colorRgb: COL_KIOSK_BODY,
+      topColorRgb: COL_KIOSK_COUNTER,
+    });
+    // Service counter lip
+    furnitureBatch.addCurvedPrism({
+      sMin: k.s - hw - 0.12,
+      sMax: k.s + hw + 0.12,
+      yMin: k.y - hd - 0.12,
+      yMax: k.y + hd + 0.12,
+      base: 1.02,
+      height: 0.08,
+      colorRgb: COL_KIOSK_COUNTER,
+    });
+    // Corner metal posts
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        const ps = k.s + sx * (hw - 0.08);
+        const py = k.y + sy * (hd - 0.08);
+        metalBatch.addCurvedPrism({ sMin: ps - 0.06, sMax: ps + 0.06, yMin: py - 0.06, yMax: py + 0.06, base: 1.05, height: 1.35 });
+      }
+    }
+    // Overhanging kiosk roof
+    furnitureBatch.addCurvedPrism({
+      sMin: k.s - hw - 0.22,
+      sMax: k.s + hw + 0.22,
+      yMin: k.y - hd - 0.22,
+      yMax: k.y + hd + 0.22,
+      base: 2.38,
+      height: 0.22,
+      colorRgb: COL_KIOSK_ROOF,
+    });
+    obstacles.push({
+      theta: k.s / RADIUS,
+      y: k.y,
+      width: hw * 2,
+      depth: hd * 2,
+      height: 2.55,
+      base: 0,
+    });
+  }
+
+  // 0e. Six bike racks (base rail + 4 inverted-U hoops)
+  for (const r of bikeRacks) {
+    const rotated90 = Math.abs(Math.sin(r.heading)) > 0.7;
+    const hw = (rotated90 ? 0.65 : 1.85) * 0.5;
+    const hd = (rotated90 ? 1.85 : 0.65) * 0.5;
+    metalBatch.addCurvedPrism({
+      sMin: r.s - hw,
+      sMax: r.s + hw,
+      yMin: r.y - hd,
+      yMax: r.y + hd,
+      base: 0,
+      height: 0.06,
+    });
+    for (let hIdx = 0; hIdx < 4; hIdx++) {
+      const t = -0.7 + (hIdx * 1.4) / 3;
+      if (rotated90) {
+        const hy = r.y + t;
+        metalBatch.addCurvedPrism({ sMin: r.s - 0.26, sMax: r.s - 0.20, yMin: hy - 0.03, yMax: hy + 0.03, base: 0.06, height: 0.70 });
+        metalBatch.addCurvedPrism({ sMin: r.s + 0.20, sMax: r.s + 0.26, yMin: hy - 0.03, yMax: hy + 0.03, base: 0.06, height: 0.70 });
+        metalBatch.addCurvedPrism({ sMin: r.s - 0.26, sMax: r.s + 0.26, yMin: hy - 0.03, yMax: hy + 0.03, base: 0.72, height: 0.06 });
+      } else {
+        const hs = r.s + t;
+        metalBatch.addCurvedPrism({ sMin: hs - 0.03, sMax: hs + 0.03, yMin: r.y - 0.26, yMax: r.y - 0.20, base: 0.06, height: 0.70 });
+        metalBatch.addCurvedPrism({ sMin: hs - 0.03, sMax: hs + 0.03, yMin: r.y + 0.20, yMax: r.y + 0.26, base: 0.06, height: 0.70 });
+        metalBatch.addCurvedPrism({ sMin: hs - 0.03, sMax: hs + 0.03, yMin: r.y - 0.26, yMax: r.y + 0.26, base: 0.72, height: 0.06 });
+      }
+    }
+    obstacles.push({
+      theta: r.s / RADIUS,
+      y: r.y,
+      width: hw * 2,
+      depth: hd * 2,
+      height: 0.78,
+      base: 0,
+    });
+  }
+
+  // 1. Instanced Street Trees & Median/Planter Shrubs (trunks solid, canopies/shrubs walk-through)
+  if (trees.length > 0 || shrubSpots.length > 0) {
     const trunkGeo = new THREE.CylinderGeometry(0.16, 0.22, 1, 7).rotateX(Math.PI / 2);
     const canopyGeo = new THREE.IcosahedronGeometry(0.5, 1);
 
-    const trunkMesh = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, trees.length);
-    trunkMesh.name = "midtown_tree_trunks";
-    const canopyMesh = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, trees.length * 2);
+    const trunkMesh = trees.length > 0 ? new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, trees.length) : null;
+    if (trunkMesh) trunkMesh.name = "midtown_tree_trunks";
+    const canopyMesh = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, trees.length * 2 + shrubSpots.length);
     canopyMesh.name = "midtown_tree_canopies";
 
     const canopyColors = [
@@ -1566,14 +1573,25 @@ function buildInstancedProps(noShadowGroup, layout, mats, obstacles) {
       });
     }
 
-    trunkMesh.instanceMatrix.needsUpdate = true;
+    const shrubBaseIdx = trees.length * 2;
+    for (let i = 0; i < shrubSpots.length; i++) {
+      const sh = shrubSpots[i];
+      setPropMatrix(m, sh.s, sh.y, sh.base, 0, 0, 0, sh.sz * 0.35, sh.sx, sh.sy, sh.sz);
+      canopyMesh.setMatrixAt(shrubBaseIdx + i, m);
+      canopyMesh.setColorAt(shrubBaseIdx + i, canopyColors[(i + 2) % canopyColors.length]);
+    }
+
+    if (trunkMesh) {
+      trunkMesh.instanceMatrix.needsUpdate = true;
+      trunkMesh.computeBoundingBox();
+      trunkMesh.computeBoundingSphere();
+      noShadowGroup.add(trunkMesh);
+    }
     canopyMesh.instanceMatrix.needsUpdate = true;
     if (canopyMesh.instanceColor) canopyMesh.instanceColor.needsUpdate = true;
-    trunkMesh.computeBoundingBox();
-    trunkMesh.computeBoundingSphere();
     canopyMesh.computeBoundingBox();
     canopyMesh.computeBoundingSphere();
-    noShadowGroup.add(trunkMesh, canopyMesh);
+    noShadowGroup.add(canopyMesh);
   }
 
   // 2. Instanced Street Lamps (poles solid, warm nightGlow heads)
@@ -1697,10 +1715,10 @@ export function buildCityBlocks(parent, layout) {
   const makeSide = () => ({
     podium: createFaceBatch({ withColor: true, withUv: true }),
     roof: createFaceBatch({ withColor: true, withUv: true }),
-    residential: createFaceBatch({ withColor: false, withUv: true }),
-    office: createFaceBatch({ withColor: false, withUv: true }),
-    workshop: createFaceBatch({ withColor: false, withUv: true }),
-    library: createFaceBatch({ withColor: false, withUv: true }),
+    residential: createFaceBatch({ withColor: true, withUv: true }),
+    office: createFaceBatch({ withColor: true, withUv: true }),
+    workshop: createFaceBatch({ withColor: true, withUv: true }),
+    library: createFaceBatch({ withColor: true, withUv: true }),
     shopGlazing: createFaceBatch({ withColor: false, withUv: true }),
   });
 
@@ -1708,11 +1726,15 @@ export function buildCityBlocks(parent, layout) {
     west: makeSide(),
     east: makeSide(),
     foundryAccent: createFaceBatch({ withColor: false, withUv: true }),
+    awnings: createFaceBatch({ withColor: true, withUv: true }),
   };
+
+  const furnitureBatch = createFaceBatch({ withColor: true, withUv: false });
+  const metalBatch = createFaceBatch({ withColor: false, withUv: false });
 
   buildPavingAndCrossings(layout, groundBatches);
   buildBuildingsAndFoundryLandmark(layout, sideBatches, obstacles);
-  buildInstancedProps(noShadowGroup, layout, mats, obstacles);
+  buildInstancedProps(noShadowGroup, layout, mats, groundBatches, furnitureBatch, metalBatch, obstacles);
 
   const addIfNonEmpty = (targetGroup, mesh, castShadow) => {
     if (!mesh) return;
@@ -1721,13 +1743,15 @@ export function buildCityBlocks(parent, layout) {
     targetGroup.add(mesh);
   };
 
-  // Ground & markings (non-casting)
+  // Ground, markings, awnings & street furniture (non-casting)
   addIfNonEmpty(noShadowGroup, groundBatches.roads.toMesh(mats.roadAsphalt, "midtown_roads"), false);
   addIfNonEmpty(noShadowGroup, groundBatches.sidewalks.toMesh(mats.sidewalkStone, "midtown_sidewalks"), false);
   addIfNonEmpty(noShadowGroup, groundBatches.kerbs.toMesh(mats.kerbStone, "midtown_kerbs"), false);
   addIfNonEmpty(noShadowGroup, groundBatches.markings.toMesh(mats.crossingPaint, "midtown_markings"), false);
   addIfNonEmpty(noShadowGroup, sideBatches.foundryAccent.toMesh(mats.foundryAccent, "midtown_foundry_accent"), false);
-
+  addIfNonEmpty(noShadowGroup, sideBatches.awnings.toMesh(mats.awningFabric, "midtown_awnings"), false);
+  addIfNonEmpty(noShadowGroup, furnitureBatch.toMesh(mats.streetFurniture, "midtown_street_furniture"), false);
+  addIfNonEmpty(noShadowGroup, metalBatch.toMesh(mats.streetMetal, "midtown_street_metal"), false);
   // Building batches separated by avenue side (west s < 0, east s >= 0)
   for (const sideKey of ["west", "east"]) {
     const sb = sideBatches[sideKey];

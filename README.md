@@ -130,6 +130,11 @@ Lifts deliberately use instantaneous travel behind a short fade, not moving cabi
 
 **Midtown** occupies the central Core corridor between Greenway Commons and Meridian Civic District (`s ∈ [−120, 120] m`, `y ∈ [−240, 240] m`) across a 4 × 8 grid of 60 m blocks split by a 24 m pedestrian avenue under **Line 01**. Reach it on foot along the central promenade from either Greenway or Meridian, or disembark **Line 01** at **Central Station** (`y = 0 m`), which opens onto the `48 × 36 m` central plaza.
 
+
+## Core Residential Neighbourhoods
+
+Four low-rise residential neighbourhoods grow off the edges of Greenway Commons and Meridian Civic District: **Orchard Row** (rowhouses and garden cottages west of Greenway), **Canal Terraces** (cottages and rowhouses east of the farm), **Vesper Gardens** (detached villas and a court walk-up west of the north promenade), and **Vesper Mews** (rowhouse mews and cottages east of the north promenade, bordering the painted **New Dawn Stadium · opening soon** construction hoarding). Each neighbourhood has its own landmark stop, map zone, HUD area label, and footpath links to the promenade or adjacent lanes.
+
 Six deterministic building archetypes—row shops, apartments, workshops, civic branch libraries, offices, and stepped towers (capped at 40 m)—pair 4–6 m ground-floor shopfront podiums with recessed upper stories, distinct rooflines, metre-scaled window bays, and warm night-glow emissive glazing. Follow the avenue north and turn east along `y = 60 m` to reach **Foundry Square** (`(90, 90) m`), a landscaped pedestrian plaza with benches, street trees, and a central bronze-and-stone beacon landmark (`midtown-foundry`).
 
 ## Stillwater Reserve
@@ -252,6 +257,7 @@ The production files are in `dist/`. Serve that folder with an ordinary static w
 - `src/farm.js`: greenhouse interior and instanced structural frame, crop rows, irrigation crossings, utility yard, animated rotor and pump.
 - `src/city-streets.js`: seven civic blocks, streets/plaza, instanced avenue furniture and trees, and wayfinding.
 - `src/midtown-layout.js` and `src/city-block-kit.js`: deterministic 4 × 8 Midtown layout (`MIDTOWN_LAYOUT`, `inMidtown`, `MIDTOWN_STOPS`), curved hull-conforming paving/kerbs/crossings, batched west/east building geometry across six architectural styles, Foundry Square monument, instanced street props, and matching solid obstacles.
+- `src/residential-layouts.js` and `src/residential-kit.js`: deterministic layouts (`RESIDENTIAL_LAYOUTS`, `RESIDENTIAL_NEIGHBOURHOODS`, `RESIDENTIAL_STOPS`, `neighbourhoodAt`, `inNeighbourhoods`), curved hull-conforming residential geometry across rowhouses, cottages, villas, and court walk-ups, plus the New Dawn Stadium hoarding and matching solid obstacles.
 - `src/library.js` and `src/library-layout.js`: public reading-room geometry and furniture, exhibits, local lighting, matching collision solids, and shared doorway/table/reader coordinates.
 - `src/reservoir-layout.js` and `src/reservoir.js`: wrapped opposite-wall bounds, shared paths and public targets, shallow balancing basin, stepped banks/lookout, and local sunline lighting.
 - `src/woodland.js`: deterministic mixed-species groves, tree-age variation, instanced crowns/trunks, shrubs, ferns, and curved leaf-litter patches.

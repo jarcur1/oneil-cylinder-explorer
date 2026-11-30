@@ -886,7 +886,32 @@
         // 3. Raised underside verification (rail + elevated decks)
         let raisedObstacleCount = 0;
         const railGroundBlockers = [];
+        const railMedianBeds = [];
+        const railMedianBedTrees = [];
         const platformGroundBlockers = [];
+        const matchMedianBed = (obsS, obs) =>
+          MIDTOWN_LAYOUT.medianBeds.find((bed) => {
+            const bedS = (bed.sMin + bed.sMax) * 0.5;
+            const bedY = (bed.yMin + bed.yMax) * 0.5;
+            const bedW = bed.sMax - bed.sMin;
+            const bedD = bed.yMax - bed.yMin;
+            return (
+              Math.abs(obsS - bedS) < 0.05 &&
+              Math.abs(obs.y - bedY) < 0.05 &&
+              Math.abs(obs.width - bedW) < 0.05 &&
+              Math.abs(obs.depth - bedD) < 0.05
+            );
+          });
+        const matchMedianBedTree = (obsS, obs) => {
+          const bed = MIDTOWN_LAYOUT.medianBeds.find(
+            (b) => obsS >= b.sMin && obsS <= b.sMax && obs.y >= b.yMin && obs.y <= b.yMax,
+          );
+          if (!bed) return null;
+          const tree = MIDTOWN_LAYOUT.props.find(
+            (p) => p.kind === "tree" && Math.abs(p.s - obsS) < 0.05 && Math.abs(p.y - obs.y) < 0.05,
+          );
+          return tree ? { bedId: bed.id, s: obsS, y: obs.y } : null;
+        };
         for (const obs of world.obstacles) {
           if (obs.depth === LENGTH && obs.width > RADIUS * 4) continue;
           const obsS = wrappedDeltaTheta(obs.theta, 0) * RADIUS;
@@ -908,12 +933,36 @@
             obsBase < 10.0 &&
             obsTop > 0.05
           ) {
-            railGroundBlockers.push({
-              s: obsS,
-              y: obs.y,
-              base: obsBase,
-              height: obs.height,
-            });
+            const matchedBed = matchMedianBed(obsS, obs);
+            const matchedTree = !matchedBed ? matchMedianBedTree(obsS, obs) : null;
+            if (matchedBed && obsTop <= 0.45) {
+              railMedianBeds.push({
+                id: matchedBed.id,
+                s: obsS,
+                y: obs.y,
+                width: obs.width,
+                depth: obs.depth,
+                base: obsBase,
+                height: obs.height,
+                top: obsTop,
+              });
+            } else if (matchedTree && obsTop <= 4.0) {
+              railMedianBedTrees.push({
+                bedId: matchedTree.bedId,
+                s: obsS,
+                y: obs.y,
+                base: obsBase,
+                height: obs.height,
+                top: obsTop,
+              });
+            } else {
+              railGroundBlockers.push({
+                s: obsS,
+                y: obs.y,
+                base: obsBase,
+                height: obs.height,
+              });
+            }
           }
           for (const stop of TRAM_STOPS) {
             const pMinS = 1.7;
@@ -933,6 +982,42 @@
                 base: obsBase,
                 height: obs.height,
               });
+            }
+          }
+        }
+        const medianBedWalkLanes = MIDTOWN_LAYOUT.medianBeds.map((bed) => {
+          let westLaneWidth = bed.sMin - -5.2;
+          let eastLaneWidth = 5.2 - bed.sMax;
+          for (const obs of world.obstacles) {
+            if (obs.depth === LENGTH && obs.width > RADIUS * 4) continue;
+            const obsBase = obs.base ?? 0;
+            const obsTop = obsBase + obs.height;
+            if (obsBase >= 2.2 || obsTop <= 0.05) continue;
+            if (obs.y + obs.depth / 2 <= bed.yMin || obs.y - obs.depth / 2 >= bed.yMax) continue;
+            const obsS = wrappedDeltaTheta(obs.theta, 0) * RADIUS;
+            const oMinS = obsS - obs.width / 2;
+            const oMaxS = obsS + obs.width / 2;
+            if (oMaxS > -5.2 && oMinS < bed.sMin) {
+              const clearW = Math.max(bed.sMin - oMaxS, oMinS - -5.2);
+              westLaneWidth = Math.min(westLaneWidth, Math.max(0, clearW));
+            }
+            if (oMaxS > bed.sMax && oMinS < 5.2) {
+              const clearE = Math.max(5.2 - oMaxS, oMinS - bed.sMax);
+              eastLaneWidth = Math.min(eastLaneWidth, Math.max(0, clearE));
+            }
+          }
+          return { id: bed.id, westLaneWidth, eastLaneWidth };
+        });
+        const medianBedCrossingOverlaps = [];
+        for (const c of MIDTOWN_LAYOUT.crossings) {
+          const isEWAvenue =
+            Math.abs(c.from.y - c.to.y) < 1e-4 &&
+            Math.min(c.from.s, c.to.s) < 0 &&
+            Math.max(c.from.s, c.to.s) > 0;
+          if (!isEWAvenue) continue;
+          for (const bed of MIDTOWN_LAYOUT.medianBeds) {
+            if (bed.yMin < c.from.y + 1.5 && bed.yMax > c.from.y - 1.5) {
+              medianBedCrossingOverlaps.push({ bedId: bed.id, crossingY: c.from.y });
             }
           }
         }
@@ -1065,6 +1150,10 @@
           raisedUnderside: {
             raisedObstacleCount,
             railGroundBlockers,
+            railMedianBeds,
+            railMedianBedTrees,
+            medianBedWalkLanes,
+            medianBedCrossingOverlaps,
             platformGroundBlockers,
           },
           stationClearZones,

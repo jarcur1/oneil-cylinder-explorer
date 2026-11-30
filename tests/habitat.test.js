@@ -178,6 +178,10 @@ test("districts are separated along the expanded cylinder with stable landmark I
     "endcap-a-hub",
     "endcap-b-hub",
     "sunline-module-02",
+    "orchard-row",
+    "canal-terraces",
+    "vesper-gardens",
+    "vesper-mews",
   ];
   assert.deepEqual(
     LANDMARKS.map((stop) => stop.id),

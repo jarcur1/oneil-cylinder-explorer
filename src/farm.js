@@ -233,13 +233,13 @@ export function createFarm(parent) {
   // B. Branch approach lane to Greenhouse 01 (s = 64, y in [-246, -232])
   addSurfacePatch(farmGroup, pathPavingMat, 64, -239, 4.6, 14.0, 0.075);
 
-  // C. North Crosslane (y = -174, s in [35, 135])
+  // C. North Crosslane (y = -174, s in [35, 136])
   addSurfacePatch(
     farmGroup,
     pathPavingMat,
-    (35 + 135) / 2,
+    (35 + 136) / 2,
     -174,
-    135 - 35,
+    136 - 35,
     5.0,
     0.07,
   );
