@@ -4,6 +4,7 @@ import {
   MERIDIAN_PLACEMENT,
 } from "./habitat.js";
 import { TRAM_STOPS } from "./tram-layout.js";
+import { MIDTOWN_LAYOUT } from "./midtown-layout.js";
 
 // Authored pedestrian street networks for Meridian Civic District and Greenway Commons.
 // All coordinates are in WORLD cylindrical arc metres (s = theta * RADIUS) and WORLD y.
@@ -163,6 +164,383 @@ const RAW_NODES = [
   makeNode("g-canal-north", "greenway", 106.2, gY(-174.0), "junction"),
 ];
 
+function buildMidtownNetwork() {
+  const mtNodes = [];
+  const mtEdges = [];
+  const mtSpots = [];
+  const mtNodeById = new Map();
+  const edgeKeys = new Set();
+  const round2 = (v) => Math.round(v * 100) / 100;
+
+  function addNode(id, s, y, kind, extra = null) {
+    const node = makeNode(id, "midtown", round2(s), round2(y), kind, extra);
+    mtNodes.push(node);
+    mtNodeById.set(id, node);
+    return node;
+  }
+
+  function addEdgeSpec(id, fromId, toId, width, kind) {
+    if (fromId === toId) return;
+    const key = fromId < toId ? `${fromId}|${toId}` : `${toId}|${fromId}`;
+    if (edgeKeys.has(key)) return;
+    edgeKeys.add(key);
+    mtEdges.push({ id, fromId, toId, width, kind });
+  }
+
+  const blockById = new Map();
+  const blockState = new Map();
+
+  for (const block of MIDTOWN_LAYOUT.blocks) {
+    blockById.set(block.id, block);
+    const wr = block.walkRect;
+    const sw = addNode(`mt-${block.id}-sw`, wr.sMin, wr.yMin, "junction");
+    const se = addNode(`mt-${block.id}-se`, wr.sMax, wr.yMin, "junction");
+    const ne = addNode(`mt-${block.id}-ne`, wr.sMax, wr.yMax, "junction");
+    const nw = addNode(`mt-${block.id}-nw`, wr.sMin, wr.yMax, "junction");
+    blockState.set(block.id, {
+      block,
+      corners: { sw: sw.id, se: se.id, ne: ne.id, nw: nw.id },
+      sides: {
+        south: [sw, se],
+        north: [nw, ne],
+        west: [sw, nw],
+        east: [se, ne],
+      },
+      splitCounter: 0,
+    });
+  }
+
+  function registerWalkPoint(blockId, rawS, rawY, kind = "junction") {
+    const st = blockState.get(blockId);
+    if (!st) throw new Error(`Unknown Midtown block ${blockId}`);
+    const wr = st.block.walkRect;
+    const s = Math.max(wr.sMin, Math.min(wr.sMax, rawS));
+    const y = Math.max(wr.yMin, Math.min(wr.yMax, rawY));
+    const dSouth = Math.abs(y - wr.yMin);
+    const dNorth = Math.abs(y - wr.yMax);
+    const dWest = Math.abs(s - wr.sMin);
+    const dEast = Math.abs(s - wr.sMax);
+    const minD = Math.min(dSouth, dNorth, dWest, dEast);
+    const sideName =
+      minD === dSouth
+        ? "south"
+        : minD === dNorth
+          ? "north"
+          : minD === dWest
+            ? "west"
+            : "east";
+    const snappedS = sideName === "west" ? wr.sMin : sideName === "east" ? wr.sMax : round2(s);
+    const snappedY = sideName === "south" ? wr.yMin : sideName === "north" ? wr.yMax : round2(y);
+    const list = st.sides[sideName];
+    for (let i = 0; i < list.length; i++) {
+      if (Math.hypot(list[i].s - snappedS, list[i].y - snappedY) <= 0.15) {
+        return list[i].id;
+      }
+    }
+    const id = `mt-${blockId}-${sideName[0]}${st.splitCounter++}`;
+    const node = addNode(id, snappedS, snappedY, kind);
+    list.push(node);
+    return id;
+  }
+
+  // 1. Register crossings and split the east-avenue y = 0 crossing at y = 2 for Central Station approach.
+  let centralApproachId = null;
+  const centralS = tramWorldS("tram-central", MIDTOWN_LAYOUT.stationPad.s);
+  const centralY = tramWorldY("tram-central", MIDTOWN_LAYOUT.stationPad.y);
+  const centralApproachY = centralY + 2.0;
+
+  for (let i = 0; i < MIDTOWN_LAYOUT.crossings.length; i++) {
+    const c = MIDTOWN_LAYOUT.crossings[i];
+    const fromId = registerWalkPoint(c.fromBlock, c.from.s, c.from.y, "junction");
+    const toId = registerWalkPoint(c.toBlock, c.to.s, c.to.y, "junction");
+    const fromNode = mtNodeById.get(fromId);
+    const toNode = mtNodeById.get(toId);
+    const isEastAvenueCentralCrossing =
+      centralApproachId === null &&
+      Math.abs(fromNode.s - 10) < 0.25 &&
+      Math.abs(toNode.s - 10) < 0.25 &&
+      Math.min(fromNode.y, toNode.y) < centralApproachY &&
+      Math.max(fromNode.y, toNode.y) > centralApproachY;
+
+    if (isEastAvenueCentralCrossing) {
+      const approachNode = addNode("mt-central-approach", fromNode.s, centralApproachY, "junction");
+      centralApproachId = approachNode.id;
+      addEdgeSpec(`mte-cross-${i}a`, fromId, centralApproachId, 3.4, "crossing");
+      addEdgeSpec(`mte-cross-${i}b`, centralApproachId, toId, 3.4, "crossing");
+    } else {
+      const isAvenueCross = Math.abs(fromNode.s - toNode.s) > 15;
+      addEdgeSpec(`mte-cross-${i}`, fromId, toId, isAvenueCross ? 3.4 : 3.0, "crossing");
+    }
+  }
+
+  if (!centralApproachId) {
+    throw new Error("Midtown layout is missing the east-avenue crossing past Central Station");
+  }
+
+  // 2. Central Station portal approached via y = 2 to (2.7, 2), avoiding the mast at (4.4, 0).
+  addNode("mt-stop-central", centralS, centralApproachY, "stop", {
+    stopId: "tram-central",
+    label: "Central Station Tram Stop",
+  });
+  addEdgeSpec("mte-stop-central", centralApproachId, "mt-stop-central", 2.6, "access");
+  mtSpots.push({
+    id: "mt-tram-central-1",
+    kind: "tram",
+    s: centralS,
+    y: centralApproachY + 0.45,
+    heading: Math.PI / 2,
+    nodeId: "mt-stop-central",
+    extra: { stopId: "tram-central" },
+  });
+  mtSpots.push({
+    id: "mt-tram-central-2",
+    kind: "tram",
+    s: centralS,
+    y: centralApproachY - 0.4,
+    heading: Math.PI / 2,
+    nodeId: "mt-stop-central",
+    extra: { stopId: "tram-central" },
+  });
+
+  // 3. Building door portals: tucked under the 0.55 m entrance canopy right against the facade,
+  // clearing the podium collider (0.35 m test margin) while hiding spawns/retirements at the doorway.
+  const DOOR_PORTAL_OFFSET = 0.38;
+  const lotToBlock = new Map(MIDTOWN_LAYOUT.lots.map((lot) => [lot.id, lot.blockId]));
+  for (const bldg of MIDTOWN_LAYOUT.buildings) {
+    const blockId = lotToBlock.get(bldg.lotId);
+    const block = blockById.get(blockId);
+    if (!block) continue;
+    const wr = block.walkRect;
+    const { s: ds, y: dy, side } = bldg.door;
+    let nx = 0;
+    let ny = 0;
+    let approachS = ds;
+    let approachY = dy;
+    if (side === "west") {
+      nx = -1;
+      approachS = wr.sMin;
+    } else if (side === "east") {
+      nx = 1;
+      approachS = wr.sMax;
+    } else if (side === "south") {
+      ny = -1;
+      approachY = wr.yMin;
+    } else {
+      ny = 1;
+      approachY = wr.yMax;
+    }
+    const approachId = registerWalkPoint(blockId, approachS, approachY, "path");
+    const doorId = `mt-door-${bldg.id}`;
+    addNode(doorId, ds + nx * DOOR_PORTAL_OFFSET, dy + ny * DOOR_PORTAL_OFFSET, "door", {
+      buildingId: bldg.id,
+    });
+    addEdgeSpec(`mte-door-${bldg.id}`, approachId, doorId, 2.2, "access");
+  }
+
+  // 4. Foundry Square interior plaza loop, seating spots, and social chat spots.
+  const squareBlock = MIDTOWN_LAYOUT.blocks.find((b) => b.use === "square");
+  if (squareBlock) {
+    const wr = squareBlock.walkRect;
+    const cx = round2((wr.sMin + wr.sMax) / 2);
+    const cy = round2((wr.yMin + wr.yMax) / 2);
+    const sqW = registerWalkPoint(squareBlock.id, wr.sMin, cy, "plaza");
+    const sqE = registerWalkPoint(squareBlock.id, wr.sMax, cy, "plaza");
+    const sqS = registerWalkPoint(squareBlock.id, cx, wr.yMin, "plaza");
+    const sqN = registerWalkPoint(squareBlock.id, cx, wr.yMax, "plaza");
+
+    const ringMinS = cx - 11;
+    const ringMaxS = cx + 11;
+    const ringMinY = cy - 11;
+    const ringMaxY = cy + 11;
+    const ringSpecs = [
+      ["mt-sq-sw", ringMinS, ringMinY],
+      ["mt-sq-s1", cx - 6, ringMinY],
+      ["mt-sq-sc", cx, ringMinY],
+      ["mt-sq-s2", cx + 6, ringMinY],
+      ["mt-sq-se", ringMaxS, ringMinY],
+      ["mt-sq-e1", ringMaxS, cy - 6],
+      ["mt-sq-ec", ringMaxS, cy],
+      ["mt-sq-e2", ringMaxS, cy + 6],
+      ["mt-sq-ne", ringMaxS, ringMaxY],
+      ["mt-sq-n2", cx + 6, ringMaxY],
+      ["mt-sq-nc", cx, ringMaxY],
+      ["mt-sq-n1", cx - 6, ringMaxY],
+      ["mt-sq-nw", ringMinS, ringMaxY],
+      ["mt-sq-w2", ringMinS, cy + 6],
+      ["mt-sq-wc", ringMinS, cy],
+      ["mt-sq-w1", ringMinS, cy - 6],
+    ];
+    for (const [id, rs, ry] of ringSpecs) {
+      addNode(id, rs, ry, "plaza");
+    }
+    for (let i = 0; i < ringSpecs.length; i++) {
+      const a = ringSpecs[i][0];
+      const b = ringSpecs[(i + 1) % ringSpecs.length][0];
+      addEdgeSpec(`mte-sq-ring-${i}`, a, b, 3.6, "plaza");
+    }
+    addEdgeSpec("mte-sq-spoke-w", sqW, "mt-sq-wc", 4.0, "plaza");
+    addEdgeSpec("mte-sq-spoke-e", sqE, "mt-sq-ec", 4.0, "plaza");
+    addEdgeSpec("mte-sq-spoke-s", sqS, "mt-sq-sc", 4.0, "plaza");
+    addEdgeSpec("mte-sq-spoke-n", sqN, "mt-sq-nc", 4.0, "plaza");
+
+    // Bench spots from Foundry Square bench props, anchored to aligned inner-ring nodes.
+    const sr = squareBlock.rect;
+    const squareBenches = MIDTOWN_LAYOUT.props.filter(
+      (p) => p.kind === "bench" && p.s >= sr.sMin && p.s <= sr.sMax && p.y >= sr.yMin && p.y <= sr.yMax,
+    );
+    const ringNodeObjs = ringSpecs.map(([id]) => mtNodeById.get(id));
+    for (let i = 0; i < squareBenches.length; i++) {
+      const b = squareBenches[i];
+      // Rendered bench uses makeRotationZ(b.heading), so its seat front (+Y local) faces (-sin, cos).
+      const frontS = -Math.sin(b.heading);
+      const frontY = Math.cos(b.heading);
+      const seatS = round2(b.s + frontS * 0.65);
+      const seatY = round2(b.y + frontY * 0.65);
+      const sitterHeading = Math.atan2(frontS, frontY);
+      let bestNode = ringNodeObjs[0];
+      let bestDist = Infinity;
+      for (const rn of ringNodeObjs) {
+        const d = Math.hypot(rn.s - seatS, rn.y - seatY);
+        if (d < bestDist) {
+          bestDist = d;
+          bestNode = rn;
+        }
+      }
+      mtSpots.push({
+        id: `mt-bench-sq-${i}`,
+        kind: "bench",
+        s: seatS,
+        y: seatY,
+        heading: sitterHeading,
+        nodeId: bestNode.id,
+        extra: { benchCenterS: b.s, benchCenterY: b.y },
+      });
+    }
+
+    // Foundry Square social chat spots in open plaza corners.
+    mtSpots.push(
+      { id: "mt-chat-sq-sw", kind: "chat", s: cx - 8, y: cy - 8, heading: Math.PI / 4, nodeId: "mt-sq-w1", extra: { capacity: 3 } },
+      { id: "mt-chat-sq-se", kind: "chat", s: cx + 8, y: cy - 8, heading: -Math.PI / 4, nodeId: "mt-sq-e1", extra: { capacity: 2 } },
+      { id: "mt-chat-sq-ne", kind: "chat", s: cx + 8, y: cy + 8, heading: (-3 * Math.PI) / 4, nodeId: "mt-sq-e2", extra: { capacity: 3 } },
+      { id: "mt-chat-sq-nw", kind: "chat", s: cx - 8, y: cy + 8, heading: (3 * Math.PI) / 4, nodeId: "mt-sq-w2", extra: { capacity: 2 } },
+    );
+  }
+
+  // Central Station plaza social chat spots off the avenue sidewalks (outside |s| < 12).
+  const plazaChatEastAnchor = registerWalkPoint("block-2-4", 10.0, 11.0, "plaza");
+  const plazaChatWestAnchor = registerWalkPoint("block-1-3", -10.0, -11.0, "plaza");
+  mtSpots.push(
+    { id: "mt-chat-station-ne", kind: "chat", s: 14.5, y: 11.0, heading: -Math.PI / 2, nodeId: plazaChatEastAnchor, extra: { capacity: 3 } },
+    { id: "mt-chat-station-sw", kind: "chat", s: -14.5, y: -11.0, heading: Math.PI / 2, nodeId: plazaChatWestAnchor, extra: { capacity: 2 } },
+  );
+
+  // 5. Connect each block's split walkRect perimeter edges into a closed loop.
+  for (const st of blockState.values()) {
+    const { block, sides } = st;
+    const sideDefs = [
+      ["south", sides.south, (a, b) => a.s - b.s],
+      ["north", sides.north, (a, b) => a.s - b.s],
+      ["west", sides.west, (a, b) => a.y - b.y],
+      ["east", sides.east, (a, b) => a.y - b.y],
+    ];
+    for (const [sideName, list, cmp] of sideDefs) {
+      list.sort(cmp);
+      const isAvenueSide =
+        (sideName === "west" && Math.abs(block.walkRect.sMin) <= 10.5) ||
+        (sideName === "east" && Math.abs(block.walkRect.sMax) <= 10.5);
+      const edgeWidth = isAvenueSide ? 3.4 : 2.6;
+      for (let i = 0; i < list.length - 1; i++) {
+        addEdgeSpec(`mte-${block.id}-${sideName[0]}${i}`, list[i].id, list[i + 1].id, edgeWidth, "sidewalk");
+      }
+    }
+  }
+
+  // 6. Build a connected closed jogging loop around the central avenue & Foundry Square.
+  const routingAdj = new Map();
+  for (const n of mtNodes) {
+    if (!n.portal) routingAdj.set(n.id, []);
+  }
+  for (const e of mtEdges) {
+    if (routingAdj.has(e.fromId) && routingAdj.has(e.toId)) {
+      routingAdj.get(e.fromId).push(e.toId);
+      routingAdj.get(e.toId).push(e.fromId);
+    }
+  }
+  function findRoutingNodeAt(targetS, targetY) {
+    let best = null;
+    let bestD = Infinity;
+    for (const n of mtNodes) {
+      if (n.portal) continue;
+      const d = Math.hypot(n.s - targetS, n.y - targetY);
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    if (!best || bestD > 0.25) {
+      throw new Error(`Missing Midtown jog waypoint near (${targetS}, ${targetY})`);
+    }
+    return best.id;
+  }
+  function traceStraightLeg(fromId, toId) {
+    const from = mtNodeById.get(fromId);
+    const to = mtNodeById.get(toId);
+    const sameS = Math.abs(from.s - to.s) < 0.2;
+    const sameY = Math.abs(from.y - to.y) < 0.2;
+    const minS = Math.min(from.s, to.s) - 0.2;
+    const maxS = Math.max(from.s, to.s) + 0.2;
+    const minY = Math.min(from.y, to.y) - 0.2;
+    const maxY = Math.max(from.y, to.y) + 0.2;
+    const queue = [fromId];
+    const parent = new Map([[fromId, null]]);
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (cur === toId) break;
+      for (const next of routingAdj.get(cur)) {
+        if (parent.has(next)) continue;
+        const nn = mtNodeById.get(next);
+        if (nn.s < minS || nn.s > maxS || nn.y < minY || nn.y > maxY) continue;
+        if (sameS && Math.abs(nn.s - from.s) > 0.2) continue;
+        if (sameY && Math.abs(nn.y - from.y) > 0.2) continue;
+        parent.set(next, cur);
+        queue.push(next);
+      }
+    }
+    if (!parent.has(toId)) {
+      throw new Error(`Could not trace Midtown jog leg ${fromId} -> ${toId}`);
+    }
+    const path = [];
+    for (let cur = toId; cur !== null; cur = parent.get(cur)) {
+      path.push(cur);
+    }
+    path.reverse();
+    return path;
+  }
+
+  const jogWaypoints = [
+    findRoutingNodeAt(-10.0, -54.5),
+    findRoutingNodeAt(10.0, -54.5),
+    findRoutingNodeAt(10.0, 65.5),
+    findRoutingNodeAt(65.5, 65.5),
+    findRoutingNodeAt(65.5, 114.5),
+    findRoutingNodeAt(10.0, 114.5),
+    findRoutingNodeAt(10.0, 90.0),
+    findRoutingNodeAt(-10.0, 90.0),
+  ];
+  const jogLoop = [];
+  for (let i = 0; i < jogWaypoints.length; i++) {
+    const leg = traceStraightLeg(jogWaypoints[i], jogWaypoints[(i + 1) % jogWaypoints.length]);
+    for (let j = 0; j < leg.length - 1; j++) {
+      jogLoop.push(leg[j]);
+    }
+  }
+
+  return { nodes: mtNodes, edges: mtEdges, spots: mtSpots, jogLoop };
+}
+
+const MIDTOWN_NETWORK = buildMidtownNetwork();
+RAW_NODES.push(...MIDTOWN_NETWORK.nodes);
+
 export const nodes = Object.freeze(RAW_NODES);
 export const portals = Object.freeze(RAW_NODES.filter((node) => node.portal));
 export const routingNodes = Object.freeze(RAW_NODES.filter((node) => !node.portal));
@@ -310,8 +688,8 @@ const RAW_EDGES = [
   makeEdge("ge-ncross-2", "g-gh-north-jct", "g-canal-north", 4.0, "lane"),
   makeEdge("ge-canal-1", "g-canal-south", "g-canal-mid", 2.0, "jog"),
   makeEdge("ge-canal-2", "g-canal-mid", "g-canal-north", 2.0, "jog"),
+  ...MIDTOWN_NETWORK.edges.map((e) => makeEdge(e.id, e.fromId, e.toId, e.width, e.kind)),
 ];
-
 export const edges = Object.freeze(RAW_EDGES);
 
 function makeSpot(id, district, kind, s, y, heading, nodeId, extra = null) {
@@ -447,8 +825,8 @@ const RAW_SPOTS = [
   makeSpot("g-tram-gh-2", "greenway", "tram", tramWorldS("tram-glasshouse", 2.7), tramWorldY("tram-glasshouse", gY(-214)) - STOP_QUEUE_OFFSET - 0.5, Math.PI / 2, "g-stop-glasshouse", {
     stopId: "tram-glasshouse",
   }),
+  ...MIDTOWN_NETWORK.spots.map((sp) => makeSpot(sp.id, "midtown", sp.kind, sp.s, sp.y, sp.heading, sp.nodeId, sp.extra)),
 ];
-
 export const spots = Object.freeze(RAW_SPOTS);
 
 // Dedicated continuous closed jogging circuits per district (every consecutive pair is an authored edge)
@@ -480,6 +858,7 @@ export const JOG_LOOPS = Object.freeze({
     "g-sq-c",
     "g-sq-s",
   ]),
+  midtown: Object.freeze(MIDTOWN_NETWORK.jogLoop),
 });
 
 export const CROWD_WORLD_RADIUS = RADIUS;

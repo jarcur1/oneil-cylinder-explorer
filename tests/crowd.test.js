@@ -9,6 +9,7 @@ import {
 import { inDistrict } from "../src/district-layout.js";
 import { inCity, SKYWALK_LIFT } from "../src/city-layout.js";
 import { LIBRARY_LAYOUT } from "../src/library-layout.js";
+import { MIDTOWN_LAYOUT, inMidtown } from "../src/midtown-layout.js";
 import { TRAM_STOPS } from "../src/tram-layout.js";
 import { wrappedDeltaTheta } from "../src/cylinder-math.js";
 import { createVillage } from "../src/village.js";
@@ -19,6 +20,7 @@ import { createMeridianMarket } from "../src/meridian-market.js";
 import { createServiceLevel } from "../src/service-level.js";
 import { createDelivery } from "../src/delivery.js";
 import { createTram } from "../src/tram.js";
+import { buildCityBlocks } from "../src/city-block-kit.js";
 import { nodes, portals, routingNodes, edges, spots, JOG_LOOPS } from "../src/crowd-paths.js";
 import { createCrowd } from "../src/crowd.js";
 
@@ -86,6 +88,8 @@ function collectWorldGroundObstacles() {
     const translate = (list, placement) =>
       list.map((obs) => ({ ...obs, y: placement.toWorldY(obs.y) }));
 
+    const midtown = buildCityBlocks(root, MIDTOWN_LAYOUT);
+
     const all = [
       ...translate(village.obstacles, GREENWAY_PLACEMENT),
       ...translate(farm.obstacles, GREENWAY_PLACEMENT),
@@ -95,9 +99,8 @@ function collectWorldGroundObstacles() {
       ...translate(service.obstacles, MERIDIAN_PLACEMENT),
       ...delivery.obstacles,
       ...tram.obstacles,
+      ...midtown.obstacles,
     ];
-
-    // Blocking obstacles at pedestrian standing height (0.25m..1.8m)
     return all.filter((obs) => {
       const base = obs.base ?? 0;
       const top = base + obs.height;
@@ -128,7 +131,9 @@ function inCanalWater(s, y, margin = 0) {
 }
 
 function inAgentDistrict(district, s, y) {
-  return district === "meridian" ? inCity(s, y) : inDistrict(s, y);
+  if (district === "meridian") return inCity(s, y);
+  if (district === "midtown") return inMidtown(s, y);
+  return inDistrict(s, y);
 }
 
 function collectCrowdMeshes(group) {
@@ -166,7 +171,10 @@ function snapshotAgents(agents) {
 test("authored crowd networks stay inside district bounds, clear all obstacles and water, and stay connected", () => {
   const obstacles = collectWorldGroundObstacles();
   assert.ok(obstacles.length > 50, "must load real world ground obstacles");
-
+  assert.ok(
+    obstacles.some((obs) => Math.abs(obs.theta * RADIUS - 90) < 1 && Math.abs(obs.y - 90) < 1),
+    "must include real Foundry Square monument ground obstacle from buildCityBlocks",
+  );
   const nodeById = new Map();
   for (const node of nodes) {
     assert.ok(!nodeById.has(node.id), `duplicate node id ${node.id}`);
@@ -206,9 +214,17 @@ test("authored crowd networks stay inside district bounds, clear all obstacles a
     edgePairs.add(`${a.id}->${b.id}`);
     edgePairs.add(`${b.id}->${a.id}`);
 
+    const len = edge.length || 1;
+    const rightS = (b.y - a.y) / len;
+    const rightY = -(b.s - a.s) / len;
+    const maxLat = Math.min(0.38, edge.width * 0.35);
     const samples = Math.max(4, Math.ceil(edge.length / 0.5));
     for (let k = 0; k <= samples; k++) {
       const t = k / samples;
+      const prog = t * edge.length;
+      let taper = 1;
+      if (a.portal && prog < 1.6) taper = Math.min(taper, prog / 1.6);
+      if (b.portal && edge.length - prog < 1.6) taper = Math.min(taper, (edge.length - prog) / 1.6);
       const s = a.s + (b.s - a.s) * t;
       const y = a.y + (b.y - a.y) * t;
       assert.ok(
@@ -226,10 +242,33 @@ test("authored crowd networks stay inside district bounds, clear all obstacles a
         null,
         `edge ${edge.id} sample (${s.toFixed(1)}, ${y.toFixed(1)}) hits obstacle at (${hit ? (hit.theta * RADIUS).toFixed(1) : ""}, ${hit ? hit.y.toFixed(1) : ""})`,
       );
+      for (const side of [-1, 1]) {
+        const off = side * maxLat * taper;
+        const ls = s + rightS * off;
+        const ly = y + rightY * off;
+        assert.ok(
+          inAgentDistrict(edge.district, ls, ly),
+          `edge ${edge.id} lateral (${off.toFixed(2)}m) sample (${ls.toFixed(1)}, ${ly.toFixed(1)}) outside ${edge.district}`,
+        );
+        assert.equal(
+          inCanalWater(ls, ly, 0.3),
+          false,
+          `edge ${edge.id} lateral (${off.toFixed(2)}m) enters canal water`,
+        );
+        const latHit = hitsObstacle(ls, ly, obstacles, 0.25);
+        assert.equal(
+          latHit,
+          null,
+          `edge ${edge.id} lateral (${off.toFixed(2)}m) at (${ls.toFixed(2)}, ${ly.toFixed(2)}) hits obstacle at (${latHit ? (latHit.theta * RADIUS).toFixed(2) : ""}, ${latHit ? latHit.y.toFixed(2) : ""})`,
+        );
+      }
     }
   }
 
-  // Verify all spots clear obstacles and water and sit inside district bounds
+  // Verify all spots and their approach/leave segments clear obstacles and water and sit inside district bounds
+  const foundryBenchProps = MIDTOWN_LAYOUT.props.filter(
+    (p) => p.kind === "bench" && p.s >= 67 && p.s <= 113 && p.y >= 67 && p.y <= 113,
+  );
   for (const spot of spots) {
     const node = nodeById.get(spot.nodeId);
     assert.ok(node, `spot ${spot.id} references valid node ${spot.nodeId}`);
@@ -250,10 +289,123 @@ test("authored crowd networks stay inside district bounds, clear all obstacles a
       null,
       `spot ${spot.id} (${spot.s.toFixed(1)}, ${spot.y.toFixed(1)}) overlaps obstacle`,
     );
+
+    if (spot.kind === "bench") {
+      const appS = spot.s + Math.sin(spot.heading) * 0.8;
+      const appY = spot.y + Math.cos(spot.heading) * 0.8;
+      const benchSegs = [
+        [node.s, node.y, node.s, appY, 0.2],
+        [node.s, appY, appS, appY, 0.2],
+        [appS, appY, spot.s, spot.y, 0.02],
+      ];
+      for (let segIdx = 0; segIdx < benchSegs.length; segIdx++) {
+        const [s0, y0, s1, y1, segMargin] = benchSegs[segIdx];
+        const segLen = Math.hypot(s1 - s0, y1 - y0);
+        const steps = Math.max(2, Math.ceil(segLen / 0.25));
+        for (let k = 0; k <= steps; k++) {
+          const t = k / steps;
+          const ss = s0 + (s1 - s0) * t;
+          const yy = y0 + (y1 - y0) * t;
+          assert.ok(
+            inAgentDistrict(spot.district, ss, yy),
+            `bench ${spot.id} approach seg ${segIdx} (${ss.toFixed(2)}, ${yy.toFixed(2)}) outside ${spot.district}`,
+          );
+          assert.equal(
+            inCanalWater(ss, yy, 0.3),
+            false,
+            `bench ${spot.id} approach seg ${segIdx} enters canal water`,
+          );
+          const segHit = hitsObstacle(ss, yy, obstacles, segMargin);
+          assert.equal(
+            segHit,
+            null,
+            `bench ${spot.id} approach seg ${segIdx} (${ss.toFixed(2)}, ${yy.toFixed(2)}) hits obstacle at (${segHit ? (segHit.theta * RADIUS).toFixed(2) : ""}, ${segHit ? segHit.y.toFixed(2) : ""})`,
+          );
+        }
+      }
+
+      // Verify approach segment stays on the seat side of the bench footprint
+      const bcS = spot.benchCenterS ?? spot.s;
+      const bcY = spot.benchCenterY ?? spot.y;
+      let frontS = Math.sin(spot.heading);
+      let frontY = Math.cos(spot.heading);
+      if (spot.district === "midtown") {
+        const prop = foundryBenchProps.find(
+          (p) => Math.hypot(p.s - bcS, p.y - bcY) < 0.05,
+        );
+        assert.ok(prop, `Foundry bench spot ${spot.id} matches a MIDTOWN_LAYOUT bench prop`);
+        // city-block-kit setPropMatrix uses makeRotationZ(prop.heading): local +Y front is (-sin, cos)
+        frontS = -Math.sin(prop.heading);
+        frontY = Math.cos(prop.heading);
+        assert.ok(
+          Math.sin(spot.heading) * frontS + Math.cos(spot.heading) * frontY > 0.99,
+          `Foundry bench ${spot.id} sitter heading must match rendered bench front`,
+        );
+      }
+      const seatProj = (spot.s - bcS) * frontS + (spot.y - bcY) * frontY;
+      const appProj = (appS - bcS) * frontS + (appY - bcY) * frontY;
+      assert.ok(
+        seatProj > 0.35,
+        `bench ${spot.id} seat (${seatProj.toFixed(2)}m) must sit on front seat side of bench`,
+      );
+      assert.ok(
+        appProj > seatProj + 0.5,
+        `bench ${spot.id} approach (${appProj.toFixed(2)}m) must lie strictly ahead of seat on seat side`,
+      );
+      // Approach segments (node.s, appY) -> (appS, appY) -> (spot.s, spot.y) must stay on seat side
+      // whenever within bench lateral span, never crossing the bench footprint.
+      const rightS = frontY;
+      const rightY = -frontS;
+      for (const [s0, y0, s1, y1] of [
+        [node.s, appY, appS, appY],
+        [appS, appY, spot.s, spot.y],
+      ]) {
+        const segLen = Math.hypot(s1 - s0, y1 - y0);
+        const steps = Math.max(4, Math.ceil(segLen / 0.2));
+        for (let k = 0; k <= steps; k++) {
+          const t = k / steps;
+          const ss = s0 + (s1 - s0) * t;
+          const yy = y0 + (y1 - y0) * t;
+          const alongFront = (ss - bcS) * frontS + (yy - bcY) * frontY;
+          const alongWidth = Math.abs((ss - bcS) * rightS + (yy - bcY) * rightY);
+          if (alongWidth <= 1.2) {
+            assert.ok(
+              alongFront >= 0.35,
+              `bench ${spot.id} approach (${ss.toFixed(2)}, ${yy.toFixed(2)}) crosses behind seat side (front=${alongFront.toFixed(2)})`,
+            );
+          }
+        }
+      }
+    } else {
+      const targets =
+        spot.kind === "chat"
+          ? Array.from({ length: spot.capacity ?? 3 }, (_, slot) => {
+              const ang = (slot / Math.max(1, spot.capacity ?? 3)) * Math.PI * 2 + 0.4;
+              return [spot.s + Math.sin(ang) * 0.52, spot.y + Math.cos(ang) * 0.52];
+            })
+          : [[spot.s, spot.y]];
+      for (const [ts, ty] of targets) {
+        const segLen = Math.hypot(ts - node.s, ty - node.y);
+        const steps = Math.max(2, Math.ceil(segLen / 0.25));
+        for (let k = 0; k <= steps; k++) {
+          const t = k / steps;
+          const ss = node.s + (ts - node.s) * t;
+          const yy = node.y + (ty - node.y) * t;
+          assert.ok(inAgentDistrict(spot.district, ss, yy));
+          assert.equal(inCanalWater(ss, yy, 0.3), false);
+          const segHit = hitsObstacle(ss, yy, obstacles, 0.2);
+          assert.equal(
+            segHit,
+            null,
+            `${spot.kind} spot ${spot.id} approach (${ss.toFixed(2)}, ${yy.toFixed(2)}) hits obstacle`,
+          );
+        }
+      }
+    }
   }
 
   // Verify full per-district connectivity and transition reachability
-  for (const district of ["meridian", "greenway"]) {
+  for (const district of ["meridian", "greenway", "midtown"]) {
     const districtNodes = nodes.filter((n) => n.district === district);
     assert.ok(districtNodes.length > 10, `${district} has authored nodes`);
     const transitions = districtNodes.filter((n) => n.kind === "door" || n.kind === "stop");
@@ -293,11 +445,13 @@ test("deterministic crowd roster, archetype coverage, mesh budget <= 14, and cur
   const crowdA = createCrowd(sceneA, { seed: 424242, initialHour: 12.5 });
   const crowdB = createCrowd(sceneB, { seed: 424242, initialHour: 12.5 });
 
-  assert.equal(crowdA.agents.length, 90);
+  assert.equal(crowdA.agents.length, 120);
   const meridianAgents = crowdA.agents.filter((a) => a.district === "meridian");
   const greenwayAgents = crowdA.agents.filter((a) => a.district === "greenway");
+  const midtownAgents = crowdA.agents.filter((a) => a.district === "midtown");
   assert.equal(meridianAgents.length, 55);
   assert.equal(greenwayAgents.length, 35);
+  assert.equal(midtownAgents.length, 30);
 
   // Determinism across equal seeds
   assert.deepEqual(
@@ -305,8 +459,8 @@ test("deterministic crowd roster, archetype coverage, mesh budget <= 14, and cur
     crowdB.agents.map((a) => [a.id, a.archetype, a.scale, a.colors, a.s, a.y, a.active]),
   );
 
-  // Archetypes represented in both districts
-  for (const list of [meridianAgents, greenwayAgents]) {
+  // Archetypes represented in all districts
+  for (const list of [meridianAgents, greenwayAgents, midtownAgents]) {
     const types = new Set(list.map((a) => a.archetype));
     for (const expected of [
       "pair",
@@ -409,11 +563,11 @@ test("daily schedules modulate active counts cleanly across night, morning, midd
   const morningCount = settleAtHour(7.5);
   const eveningCount = settleAtHour(18.0);
 
-  assert.ok(middayCount >= 65, `midday should be bustling (got ${middayCount})`);
-  assert.ok(nightCount <= 22, `deep night should be quiet (got ${nightCount})`);
+  assert.ok(middayCount >= 85, `midday should be bustling (got ${middayCount})`);
+  assert.ok(nightCount <= 30, `deep night should be quiet (got ${nightCount})`);
   assert.ok(middayCount >= nightCount * 3, `midday (${middayCount}) must greatly exceed night (${nightCount})`);
   assert.ok(morningCount > nightCount, `morning (${morningCount}) must exceed deep night (${nightCount})`);
-  assert.ok(eveningCount >= 55, `evening (${eveningCount}) should remain lively`);
+  assert.ok(eveningCount >= 70, `evening (${eveningCount}) should remain lively`);
 });
 
 test("active/inactive transitions happen only at doors or tram stops and all matrices stay finite across a 24h day sweep", () => {
@@ -575,6 +729,17 @@ function collectWorldBuildingFootprints() {
         footprints.push(toRect("meridian", obs, MERIDIAN_PLACEMENT));
       }
     }
+    // Midtown building podium footprints from MIDTOWN_LAYOUT
+    for (const bldg of MIDTOWN_LAYOUT.buildings) {
+      const r = bldg.tiers[0].rect;
+      footprints.push({
+        district: "midtown",
+        minS: r.sMin,
+        maxS: r.sMax,
+        minY: r.yMin,
+        maxY: r.yMax,
+      });
+    }
 
     return footprints;
   });
@@ -630,7 +795,7 @@ test("spawn/despawn portals are separated from routing nodes and lie within 1.5m
   }
 
   // Routing subgraph alone (without portals) must stay connected per district, and jog loops use only routing nodes
-  for (const district of ["meridian", "greenway"]) {
+  for (const district of ["meridian", "greenway", "midtown"]) {
     const distRouting = routingNodes.filter((n) => n.district === district);
     assert.ok(distRouting.length >= 10);
     const routingIds = new Set(distRouting.map((n) => n.id));
@@ -695,7 +860,41 @@ test("spawn/despawn portals are separated from routing nodes and lie within 1.5m
       bestEdgeDist <= 1.5,
       `door portal ${portal.id} (${portal.s.toFixed(2)}, ${portal.y.toFixed(2)}) is ${bestEdgeDist.toFixed(2)}m from nearest ${portal.district} building footprint edge (must be <= 1.5m)`,
     );
+    if (portal.district === "midtown") {
+      assert.ok(
+        bestEdgeDist <= 0.55,
+        `Midtown door portal ${portal.id} is ${bestEdgeDist.toFixed(2)}m from facade (must be tucked under <= 0.55m doorway canopy)`,
+      );
+    }
   }
+  assert.ok(
+    portals.some((p) => p.district === "midtown" && p.kind === "stop" && p.stopId === "tram-central"),
+    "Midtown must include a Central Station tram stop portal",
+  );
+});
+
+test("Midtown door portals fade agents smoothly against the facade instead of popping full-scale", () => {
+  const scene = new Scene();
+  const crowd = createCrowd(scene, { seed: 202607, initialHour: 2.0 });
+  // Settle at night so daytime Midtown door agents are indoors, then advance into morning arrival
+  for (let i = 0; i < 400; i++) crowd.update(0.25, 2.0);
+  let sawDoorFadeIn = false;
+  for (let step = 0; step < 300; step++) {
+    const prev = crowd.agents.map((a) => a.active);
+    crowd.update(0.05, 8.5);
+    for (let i = 0; i < crowd.agents.length; i++) {
+      const a = crowd.agents[i];
+      if (a.district === "midtown" && a.active && !prev[i] && a.lastTransitionKind === "door") {
+        assert.ok(
+          a.portalFade < 0.5,
+          `${a.id} must emerge faded against doorway facade (got portalFade=${a.portalFade.toFixed(3)})`,
+        );
+        sawDoorFadeIn = true;
+      }
+    }
+    if (sawDoorFadeIn) break;
+  }
+  assert.ok(sawDoorFadeIn, "expected at least one Midtown agent to emerge fading through a door portal");
 });
 
 test("noon-night-noon schedule swing cancels retirement and continues from current position without hiding", () => {

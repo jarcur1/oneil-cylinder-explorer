@@ -19,7 +19,7 @@ test("opposite-wall membership wraps across the PI seam without moving the distr
   assert.equal(inReservoir(reservoirS(156), reservoirY(0), 2), true);
   assert.equal(inReservoir(reservoirS(0), reservoirY(141)), false);
   const ids = LANDMARKS.map((landmark) => landmark.id);
-  assert.deepEqual(ids, ["greenway-market", "greenway-glasshouse", "greenway-overlook", "meridian-plaza", "civic-lobby", "skyroom", "meridian-water-plant", "meridian-power-room", "endcap-a-hub", "endcap-b-hub", "sunline-module-02"]);
+  assert.deepEqual(ids, ["greenway-market", "greenway-glasshouse", "greenway-overlook", "meridian-plaza", "civic-lobby", "skyroom", "midtown-foundry", "meridian-water-plant", "meridian-power-room", "endcap-a-hub", "endcap-b-hub", "sunline-module-02"]);
 });
 
 test("opposite curved surface uses world positions and inward normals on both sides of the seam", () => {

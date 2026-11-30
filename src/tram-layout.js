@@ -56,6 +56,17 @@ export const TRAM_STOPS = Object.freeze(
       landmarkIds: Object.freeze(["greenway-glasshouse"]),
     },
     {
+      id: "tram-central",
+      name: "Central Station",
+      theta: STOP_THETA,
+      y: 0,
+      height: 0,
+      range: 3.2,
+      yaw: 0,
+      hint: "East avenue tram pad at Midtown Central Station.",
+      landmarkIds: Object.freeze(["midtown-central", "midtown-foundry"]),
+    },
+    {
       id: "tram-plaza",
       name: "Meridian Plaza",
       theta: STOP_THETA,

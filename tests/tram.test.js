@@ -4,6 +4,12 @@ import { RADIUS } from "../src/habitat.js";
 import { TRAM_STOPS, STILLWATER_TRAM_LINE, STILLWATER_TRAM_STOPS } from "../src/tram-layout.js";
 import { createTramState } from "../src/tram-state.js";
 
+function stopById(id) {
+  const stop = TRAM_STOPS.find((entry) => entry.id === id);
+  assert.ok(stop, `Missing Line 01 stop ${id}`);
+  return stop;
+}
+
 function atStop(stop, overrides = {}) {
   return {
     theta: stop.theta,
@@ -53,7 +59,7 @@ test("initial state, read-API non-advancement, update(0)/pause invariance, and r
   // Repeated reads and update(0) must never advance clock or pose
   tram.getPose(poseScratch);
   tram.getState(stateScratch);
-  tram.getInteraction(atStop(TRAM_STOPS[0]));
+  tram.getInteraction(atStop(stopById("tram-gateway")));
   tram.update(0);
   tram.update(0);
   const sAfterZero = tram.getState({});
@@ -80,6 +86,12 @@ test("initial state, read-API non-advancement, update(0)/pause invariance, and r
 });
 
 test("complete roundtrip timetable tracks exact leg arrivals, endpoint reversals, and wraparound", () => {
+  assert.equal(TRAM_STOPS.length, 6);
+  const central = stopById("tram-central");
+  assert.equal(central.name, "Central Station");
+  assert.equal(central.y, 0);
+  assert.equal(central.theta, 2.7 / RADIUS);
+
   const tram = createTramState();
   const state = {};
 
@@ -119,14 +131,40 @@ test("complete roundtrip timetable tracks exact leg arrivals, endpoint reversals
   tram.getState(state);
   assert.equal(state.phase, "dwell");
   assert.equal(state.stationId, "tram-glasshouse");
-  assert.equal(state.nextStationId, "tram-plaza");
+  assert.equal(state.nextStationId, "tram-central");
   assert.equal(state.direction, 1);
   assert.equal(state.y, -434);
   assert.ok(Math.abs(state.departureIn - (8 - 1e-6)) < 1e-9);
-  assert.ok(Math.abs(state.arrivalIn - (8 - 1e-6 + 869 / 28)) < 1e-9);
+  assert.ok(Math.abs(state.arrivalIn - (8 - 1e-6 + 434 / 28)) < 1e-9);
 
-  // Advance to Meridian Plaza arrival: + 8 + 869/28
-  tram.update(8 + 869 / 28);
+  // Advance to Central Station northbound arrival: + 8 + 434/28 (nominal t = 54 + 4/7 + 1e-6)
+  tram.update(8 + 434 / 28);
+  tram.getState(state);
+  assert.equal(state.phase, "dwell");
+  assert.equal(state.stationId, "tram-central");
+  assert.equal(state.nextStationId, "tram-plaza");
+  assert.equal(state.direction, 1);
+  assert.equal(state.y, 0);
+  assert.equal(state.speed, 0);
+  assert.ok(Math.abs(state.departureIn - (8 - 1e-6)) < 1e-9);
+  assert.ok(Math.abs(state.arrivalIn - (8 - 1e-6 + 435 / 28)) < 1e-9);
+  assert.equal(tram.getInteraction(atStop(central))?.kind, "board");
+  assert.equal(tram.canCommitTransfer("board", "tram-central", atStop(central)), true);
+  assert.equal(tram.canCommitTransfer("exit", "tram-central", aboard()), true);
+
+  // Central Station northbound departure: + 8
+  tram.update(8);
+  tram.getState(state);
+  assert.equal(state.phase, "moving");
+  assert.equal(state.stationId, null);
+  assert.equal(state.nextStationId, "tram-plaza");
+  assert.equal(state.direction, 1);
+  assert.ok(Math.abs(state.y - 28 * 1e-6) < 1e-4);
+  assert.equal(state.speed, 28);
+  assert.ok(Math.abs(state.arrivalIn - (435 / 28 - 1e-6)) < 1e-9);
+
+  // Advance to Meridian Plaza arrival: + 435/28
+  tram.update(435 / 28);
   tram.getState(state);
   assert.equal(state.phase, "dwell");
   assert.equal(state.stationId, "tram-plaza");
@@ -136,7 +174,7 @@ test("complete roundtrip timetable tracks exact leg arrivals, endpoint reversals
   assert.ok(Math.abs(state.departureIn - (8 - 1e-6)) < 1e-9);
   assert.ok(Math.abs(state.arrivalIn - (8 - 1e-6 + 60 / 28)) < 1e-9);
 
-  // Advance to Civic Tower arrival (north endpoint, nominal t = 80.25 + 1e-6)
+  // Advance to Civic Tower arrival (north endpoint, nominal t = 88.25 + 1e-6)
   tram.update(8 + 60 / 28);
   tram.getState(state);
   assert.equal(state.phase, "dwell");
@@ -148,7 +186,7 @@ test("complete roundtrip timetable tracks exact leg arrivals, endpoint reversals
   assert.ok(Math.abs(state.departureIn - (20 - 1e-6)) < 1e-9);
   assert.ok(Math.abs(state.arrivalIn - (20 - 1e-6 + 60 / 28)) < 1e-9);
 
-  // Halfway through endpoint dwell (t = 90.25 + 1e-6)
+  // Halfway through endpoint dwell (t = 98.25 + 1e-6)
   tram.update(10);
   tram.getState(state);
   assert.equal(state.phase, "dwell");
@@ -170,9 +208,43 @@ test("complete roundtrip timetable tracks exact leg arrivals, endpoint reversals
   assert.equal(state.departureIn, 0);
   assert.ok(Math.abs(state.arrivalIn - (30 / 28 - 1e-6)) < 1e-9);
 
-  // Finish full roundtrip back to exact t = 0
-  const elapsedSoFar = 100.25 + 30 / 28 + 1e-6;
-  tram.update(160.5 - elapsedSoFar);
+  // Arrive at Meridian Plaza southbound, then travel to Central Station southbound
+  tram.update(30 / 28);
+  tram.getState(state);
+  assert.equal(state.phase, "dwell");
+  assert.equal(state.stationId, "tram-plaza");
+  assert.equal(state.nextStationId, "tram-central");
+  assert.equal(state.direction, -1);
+  assert.equal(state.y, 435);
+
+  // Central Station southbound arrival (nominal t = 133 + 13/14 + 1e-6)
+  tram.update(8 + 435 / 28);
+  tram.getState(state);
+  assert.equal(state.phase, "dwell");
+  assert.equal(state.stationId, "tram-central");
+  assert.equal(state.nextStationId, "tram-glasshouse");
+  assert.equal(state.direction, -1);
+  assert.equal(state.y, 0);
+  assert.equal(state.speed, 0);
+  assert.ok(Math.abs(state.departureIn - (8 - 1e-6)) < 1e-9);
+  assert.ok(Math.abs(state.arrivalIn - (8 - 1e-6 + 434 / 28)) < 1e-9);
+  assert.equal(tram.getInteraction(atStop(central))?.kind, "board");
+  assert.equal(tram.canCommitTransfer("board", "tram-central", atStop(central)), true);
+  assert.equal(tram.canCommitTransfer("exit", "tram-central", aboard()), true);
+
+  // Central Station southbound departure: + 8
+  tram.update(8);
+  tram.getState(state);
+  assert.equal(state.phase, "moving");
+  assert.equal(state.stationId, null);
+  assert.equal(state.nextStationId, "tram-glasshouse");
+  assert.equal(state.direction, -1);
+  assert.equal(state.speed, 28);
+  assert.ok(Math.abs(state.arrivalIn - (434 / 28 - 1e-6)) < 1e-9);
+
+  // Finish full roundtrip back to exact t = 0 (period = 176.5s)
+  const elapsedSoFar = 108.25 + 60 / 28 + 8 + 435 / 28 + 8 + 1e-6;
+  tram.update(176.5 - elapsedSoFar);
   tram.getState(state);
   assert.equal(state.phase, "dwell");
   assert.equal(state.stationId, "tram-gateway");
@@ -183,9 +255,9 @@ test("complete roundtrip timetable tracks exact leg arrivals, endpoint reversals
   assert.ok(Math.abs(state.departureIn - 20) < 1e-9);
   assert.ok(Math.abs(state.arrivalIn - (20 + 50 / 28)) < 1e-9);
 
-  // Exact dyadic endpoint arrival t = 80.25 in a single call
+  // Exact dyadic endpoint arrival t = 88.25 in a single call
   const tramExactEnd = createTramState();
-  tramExactEnd.update(80.25);
+  tramExactEnd.update(88.25);
   tramExactEnd.getState(state);
   assert.equal(state.phase, "dwell");
   assert.equal(state.stationId, "tram-tower");
@@ -196,23 +268,23 @@ test("complete roundtrip timetable tracks exact leg arrivals, endpoint reversals
 });
 
 test("fractional crossing and full residual dt across multiple legs, endpoint reversal, and multi-period jumps", () => {
-  // Single update crossing Gateway dwell, 0->1, Market dwell, 1->2, Glasshouse dwell, and into 2->3
+  // Single update crossing Gateway dwell, 0->1, Market dwell, 1->2, Glasshouse dwell, and into 2->3 (Central)
   // At t = 40: elapsed dwells = 20 + 8 + 8 = 36s; travel = 4s => 4 * 28 = 112m north of -520 => y = -408
   const tramA = createTramState();
   tramA.update(40);
   const stateA = tramA.getState({});
   assert.equal(stateA.phase, "moving");
   assert.equal(stateA.stationId, null);
-  assert.equal(stateA.nextStationId, "tram-plaza");
+  assert.equal(stateA.nextStationId, "tram-central");
   assert.equal(stateA.direction, 1);
   assert.ok(Math.abs(stateA.y - -408) < 1e-12);
-  const expectedArrivalAt40 = 36 + (50 + 36 + 869) / 28 - 40;
+  const expectedArrivalAt40 = 36 + (50 + 36 + 434) / 28 - 40;
   assert.ok(Math.abs(stateA.arrivalIn - expectedArrivalAt40) < 1e-12);
 
-  // Single update crossing north endpoint reversal at t = 80.25 and 20s dwell at Civic Tower (ends at 100.25)
-  // At t = 101.25: 1s into southbound leg from 495 => y = 495 - 28 = 467
+  // Single update crossing north endpoint reversal at t = 88.25 and 20s dwell at Civic Tower (ends at 108.25)
+  // At t = 109.25: 1s into southbound leg from 495 => y = 495 - 28 = 467
   const tramB = createTramState();
-  tramB.update(101.25);
+  tramB.update(109.25);
   const stateB = tramB.getState({});
   assert.equal(stateB.phase, "moving");
   assert.equal(stateB.stationId, null);
@@ -222,9 +294,9 @@ test("fractional crossing and full residual dt across multiple legs, endpoint re
   assert.equal(stateB.speed, 28);
   assert.ok(Math.abs(stateB.arrivalIn - (60 / 28 - 1)) < 1e-12);
 
-  // Multi-period update: 2 full roundtrips (321s) + 20.5s (0.5s into first northbound leg)
+  // Multi-period update: 2 full roundtrips (353s) + 20.5s (0.5s into first northbound leg)
   const tramC = createTramState();
-  tramC.update(160.5 * 2 + 20.5);
+  tramC.update(176.5 * 2 + 20.5);
   const stateC = tramC.getState({});
   assert.equal(stateC.phase, "moving");
   assert.equal(stateC.direction, 1);
@@ -235,8 +307,8 @@ test("fractional crossing and full residual dt across multiple legs, endpoint re
 
 test("interaction eligibility enforces grounded walk, floor bounds, physical range, mode, and stable descriptors", () => {
   const tram = createTramState();
-  const gateway = TRAM_STOPS[0];
-  const market = TRAM_STOPS[1];
+  const gateway = stopById("tram-gateway");
+  const market = stopById("tram-market");
 
   // Docked at gateway: stable board descriptor
   const boardA = tram.getInteraction(atStop(gateway));
@@ -295,7 +367,7 @@ test("interaction eligibility enforces grounded walk, floor bounds, physical ran
   assert.equal(inspectMarketA, inspectMarketB);
   assert.equal(inspectMarketA.kind, "inspect");
   assert.equal(inspectMarketA.stationId, "tram-market");
-
+  assert.match(inspectMarketA.message, /Central Station/);
   // Aboard tram while docked -> stable exit descriptor
   const exitA = tram.getInteraction(aboard());
   const exitB = tram.getInteraction(aboard());
@@ -318,8 +390,8 @@ test("interaction eligibility enforces grounded walk, floor bounds, physical ran
 
 test("last-window boarding/exit boundary (0.5s) and midpoint canCommitTransfer departure races", () => {
   const tram = createTramState();
-  const gateway = TRAM_STOPS[0];
-  const market = TRAM_STOPS[1];
+  const gateway = stopById("tram-gateway");
+  const market = stopById("tram-market");
 
   // Exactly 0.5s before departure (t = 19.5): still eligible to start board and exit
   tram.update(19.5);
@@ -414,11 +486,12 @@ test("station forecasts choose the next visit and its outbound terminal in both 
   assert.ok(Math.abs(tram.getStopStatus("tram-market", {}).arrivalIn - (20 + 50 / 28)) < 1e-10);
   tram.update(40);
   const expectations = [
-    ["tram-gateway", 120.5, 1, "tram-tower"],
-    ["tram-market", 110 + 5 / 7, -1, "tram-gateway"],
-    ["tram-glasshouse", 101 + 3 / 7, -1, "tram-gateway"],
-    ["tram-plaza", 30 + 3 / 28, 1, "tram-tower"],
-    ["tram-tower", 40.25, -1, "tram-gateway"],
+    ["tram-gateway", 136.5, 1, "tram-tower"],
+    ["tram-market", 126 + 5 / 7, -1, "tram-gateway"],
+    ["tram-glasshouse", 117 + 3 / 7, -1, "tram-gateway"],
+    ["tram-central", 14 + 4 / 7, 1, "tram-tower"],
+    ["tram-plaza", 38 + 3 / 28, 1, "tram-tower"],
+    ["tram-tower", 48.25, -1, "tram-gateway"],
   ];
   for (const [id, arrival, direction, terminal] of expectations) {
     const forecast = tram.getStopStatus(id, status);
@@ -430,7 +503,7 @@ test("station forecasts choose the next visit and its outbound terminal in both 
     assert.equal(forecast.direction, direction, id);
     assert.equal(forecast.destinationStationId, terminal, id);
   }
-  tram.update(40.25);
+  tram.update(48.25);
   tram.getStopStatus("tram-tower", status);
   assert.equal(status.docked, true);
   assert.equal(status.arrivalIn, 0);
@@ -438,6 +511,12 @@ test("station forecasts choose the next visit and its outbound terminal in both 
   assert.equal(status.direction, -1);
   assert.equal(status.destinationStationId, "tram-gateway");
   assert.equal(tram.getState({}).destinationStationId, "tram-gateway");
+  // From Tower dwell, Central Station advertises the southbound visit
+  tram.getStopStatus("tram-central", status);
+  assert.equal(status.docked, false);
+  assert.ok(Math.abs(status.arrivalIn - (45 + 19 / 28)) < 1e-10);
+  assert.equal(status.direction, -1);
+  assert.equal(status.destinationStationId, "tram-gateway");
 });
 
 test("forecast reads do not advance service and preserve closing, commit, wrap and scratch contracts", () => {
@@ -456,17 +535,17 @@ test("forecast reads do not advance service and preserve closing, commit, wrap a
   assert.equal(tram.getStopStatus("tram-gateway", scratch).boardingOpen, false);
   assert.equal(scratch.arrivalIn, 0);
   assert.equal(scratch.docked, true);
-  assert.equal(tram.canCommitTransfer("board", "tram-gateway", atStop(TRAM_STOPS[0])), true);
+  assert.equal(tram.canCommitTransfer("board", "tram-gateway", atStop(stopById("tram-gateway"))), true);
   tram.update(0.34);
   assert.equal(tram.getStopStatus("tram-gateway", scratch).docked, false);
-  assert.ok(Math.abs(scratch.arrivalIn - 140.5) < 1e-10);
-  tram.update(140.49);
+  assert.ok(Math.abs(scratch.arrivalIn - 156.5) < 1e-10);
+  tram.update(156.49);
   assert.ok(Math.abs(tram.getStopStatus("tram-gateway", scratch).arrivalIn - 0.01) < 1e-10);
   tram.update(0.01);
   assert.equal(tram.getStopStatus("tram-gateway", scratch).docked, true);
   assert.ok(Math.abs(scratch.departureIn - 20) < 1e-10);
   const later = createTramState();
-  later.update(2 * 160.5 + 40);
+  later.update(2 * 176.5 + 40);
   const atForty = createTramState();
   atForty.update(40);
   for (const stop of TRAM_STOPS) {
@@ -476,7 +555,7 @@ test("forecast reads do not advance service and preserve closing, commit, wrap a
 
 test("docked trams only offer and commit exits for their own riders", () => {
   const lines = [
-    { tram: createTramState(), id: "line-01", stationId: TRAM_STOPS[0].id },
+    { tram: createTramState(), id: "line-01", stationId: stopById("tram-gateway").id },
     { tram: createTramState(STILLWATER_TRAM_LINE), id: "line-02", stationId: STILLWATER_TRAM_STOPS[0].id },
   ];
   for (const line of lines) {
@@ -536,7 +615,7 @@ test("Line 02 forecasts, transfer windows, and independent state clocks", () => 
   assert.ok(Math.abs(forecast.arrivalIn - (20 + leg)) < 1e-10);
   assert.equal(forecast.direction, -1);
   assert.equal(forecast.destinationStationId, start.id);
-  assert.equal(tram.getStopStatus(TRAM_STOPS[0].id, {}), null);
+  assert.equal(tram.getStopStatus(stopById("tram-gateway").id, {}), null);
   const inspect = tram.getInteraction(atStop(end));
   assert.equal(inspect.kind, "inspect");
   assert.match(inspect.message, /Meridian South/);

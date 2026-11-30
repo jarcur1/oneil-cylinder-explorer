@@ -8,6 +8,7 @@ import { DISTRICT_NAME, inDistrict } from "./district-layout.js";
 import { createSoundscape } from "./soundscape.js";
 import { CITY_NAME, CITY_ARRIVAL, inCity } from "./city-layout.js";
 import { RESERVOIR_NAME, RESERVOIR_ARRIVAL, inReservoir } from "./reservoir-layout.js";
+import { MIDTOWN_NAME, inMidtown } from "./midtown-layout.js";
 import { getCityLift } from "./city-transit.js";
 import { CARETAKER } from "./maintenance-layout.js";
 import { createSaveStore } from "./save-game.js";
@@ -968,6 +969,8 @@ try {
       areaText = CITY_NAME.toUpperCase();
     } else if (inDistrict(arc, state.y)) {
       areaText = DISTRICT_NAME.toUpperCase();
+    } else if (inMidtown(arc, state.y)) {
+      areaText = MIDTOWN_NAME.toUpperCase();
     } else if (state.height >= -1 && state.height < 8 && inReservoir(arc, state.y)) {
       areaText = RESERVOIR_NAME.toUpperCase();
     } else if (state.height < 2 && state.y < -ENDCAP_AREA_Y) {

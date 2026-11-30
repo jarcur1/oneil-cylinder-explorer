@@ -4,9 +4,9 @@ import { wrappedDeltaTheta } from "./cylinder-math.js";
 import { nodes, edges, spots, JOG_LOOPS } from "./crowd-paths.js";
 
 // =============================================================================
-// Instanced Low-Poly Pedestrian Crowd System (Meridian & Greenway)
+// Instanced Low-Poly Pedestrian Crowd System (Meridian, Greenway & Midtown)
 // -----------------------------------------------------------------------------
-// - 55 Meridian + 35 Greenway deterministic seeded agents (configurable)
+// - 55 Meridian + 35 Greenway + 30 Midtown deterministic seeded agents (configurable)
 // - At most 14 InstancedMeshes total (body parts + props + dogs/leashes)
 // - Curved O'Neill cylinder orientation: X = right, Y = forward, Z = inward UP
 // - Archetypes: walking pairs, parent+child, joggers, dog walkers, sitters,
@@ -21,8 +21,9 @@ const MAX_SUBSTEP_DT = 0.25;
 const MAX_TOTAL_DT = 60.0;
 const SIT_TRANSITION_DURATION = 0.8;
 const DOOR_TAPER_DIST = 1.6;
+const DOOR_FADE_DIST = 0.45;
 const PLAYER_AVOID_RADIUS = 1.75;
-const MAX_PATH_NODES = 48;
+const MAX_PATH_NODES = Math.max(256, nodes.length);
 const OFFSET_BLEND_RATE = 6.0;
 const MAX_OFFSET_BLEND_SPEED = 1.0;
 const DOG_BLEND_RATE = 5.5;
@@ -205,7 +206,7 @@ for (let eIdx = 0; eIdx < edges.length; eIdx++) {
 }
 
 const DISTRICT_DATA = {};
-for (const district of ["meridian", "greenway"]) {
+for (const district of ["meridian", "greenway", "midtown"]) {
   const doorNodes = [];
   const stopNodes = [];
   const transitionNodes = [];
@@ -361,28 +362,28 @@ function setPartMatrix(mesh, index, lx, ly, lz, rx, ry, rz, sx, sy, sz) {
 }
 
 function buildArchetypePlan(count, district) {
-  // Exact canonical breakdown for 55 Meridian and 35 Greenway, scaling gracefully for custom counts.
+  // Exact canonical breakdown for 55 Meridian, 35 Greenway, and scaled urban mix for Midtown (30).
   const plan = [];
   if (count <= 0) return plan;
 
-  const isMeridian = district === "meridian";
-  const scale = count / (isMeridian ? 55 : 35);
+  const isUrban = district === "meridian" || district === "midtown";
+  const scale = count / (isUrban ? 55 : 35);
 
-  const pairCount = Math.min(Math.floor(count / 2), Math.max(0, Math.round((isMeridian ? 6 : 3) * scale)));
+  const pairCount = Math.min(Math.floor(count / 2), Math.max(0, Math.round((isUrban ? 6 : 3) * scale)));
   const familyCount = Math.min(
     Math.floor((count - pairCount * 2) / 2),
-    Math.max(0, Math.round((isMeridian ? 3 : 2) * scale)),
+    Math.max(0, Math.round((isUrban ? 3 : 2) * scale)),
   );
   let rem = count - pairCount * 2 - familyCount * 2;
-  const joggerCount = Math.min(rem, Math.max(0, Math.round((isMeridian ? 6 : 4) * scale)));
+  const joggerCount = Math.min(rem, Math.max(0, Math.round((isUrban ? 6 : 4) * scale)));
   rem -= joggerCount;
-  const dogCount = Math.min(rem, Math.max(0, Math.round((isMeridian ? 4 : 3) * scale)));
+  const dogCount = Math.min(rem, Math.max(0, Math.round((isUrban ? 4 : 3) * scale)));
   rem -= dogCount;
-  const sitterCount = Math.min(rem, Math.max(0, Math.round((isMeridian ? 8 : 4) * scale)));
+  const sitterCount = Math.min(rem, Math.max(0, Math.round((isUrban ? 8 : 4) * scale)));
   rem -= sitterCount;
-  const tramCount = Math.min(rem, Math.max(0, Math.round((isMeridian ? 5 : 3) * scale)));
+  const tramCount = Math.min(rem, Math.max(0, Math.round((isUrban ? 5 : 3) * scale)));
   rem -= tramCount;
-  const chatTarget = Math.min(rem, Math.max(0, Math.round((isMeridian ? 10 : 7) * scale)));
+  const chatTarget = Math.min(rem, Math.max(0, Math.round((isUrban ? 10 : 7) * scale)));
   const chatCount = chatTarget >= 2 ? chatTarget : 0;
   rem -= chatCount;
   const walkerCount = Math.max(0, rem);
@@ -497,6 +498,7 @@ export function createCrowd(parent, options = {}) {
   const seed = options.seed ?? 0xc0ffee51;
   const meridianCount = options.meridianCount ?? 55;
   const greenwayCount = options.greenwayCount ?? 35;
+  const midtownCount = options.midtownCount ?? 30;
   const initialHour = normalizeHour(options.initialHour ?? 12.0);
   const rng = createRng(seed);
 
@@ -700,14 +702,14 @@ export function createCrowd(parent, options = {}) {
         ? pick(JOGGER_TOPS)
         : isChild
           ? pick(CHILD_TOPS)
-          : district === "meridian"
-            ? pick(MERIDIAN_TOPS)
-            : pick(GREENWAY_TOPS);
+          : district === "greenway"
+            ? pick(GREENWAY_TOPS)
+            : pick(MERIDIAN_TOPS);
       const bottomHex = isJogger
         ? 0x20242a
-        : district === "meridian"
-          ? pick(MERIDIAN_BOTTOMS)
-          : pick(GREENWAY_BOTTOMS);
+        : district === "greenway"
+          ? pick(GREENWAY_BOTTOMS)
+          : pick(MERIDIAN_BOTTOMS);
       const shoeHex = isJogger ? 0xe0dad0 : pick(SHOE_PALETTE);
       const propHex = pick(PROP_PALETTE);
       const dogHex = hasDog ? pick(DOG_PALETTE) : 0x8f5d38;
@@ -794,6 +796,7 @@ export function createCrowd(parent, options = {}) {
         gaitPhase: rng() * TWO_PI,
         gaitWeight: 0,
         sitBlend: 0,
+        portalFade: 1,
         poseTimer: rng() * 10,
         dwellTimer: 0,
         dwellDuration: 0,
@@ -839,7 +842,7 @@ export function createCrowd(parent, options = {}) {
 
   createDistrictAgents("meridian", meridianCount);
   createDistrictAgents("greenway", greenwayCount);
-
+  createDistrictAgents("midtown", midtownCount);
   const totalAgents = agents.length;
   const totalDogs = dogIndexCounter;
 
@@ -1089,6 +1092,7 @@ export function createCrowd(parent, options = {}) {
   function beginSpotApproach(agent, entry) {
     agent.targetSpotEntry = entry;
     agent.state = "to_spot";
+    agent.portalFade = 1;
     agent.spotOriginS = agent.s;
     agent.spotOriginY = agent.y;
     if (entry.spot.kind === "bench") {
@@ -1141,6 +1145,7 @@ export function createCrowd(parent, options = {}) {
     agent.offsetS = 0;
     agent.offsetY = 0;
     agent.sitBlend = 0;
+    agent.portalFade = node.kind === "door" ? 0 : 1;
     agent.gaitWeight = 0;
     agent.lateralShift = 0;
     agent.pathLen = 0;
@@ -1181,6 +1186,7 @@ export function createCrowd(parent, options = {}) {
     agent.offsetY = 0;
     agent.gaitWeight = 0;
     agent.sitBlend = 0;
+    agent.portalFade = 0;
     agent.lateralShift = 0;
     agent.pathLen = 0;
     agent.pathCursor = 0;
@@ -1709,6 +1715,19 @@ export function createCrowd(parent, options = {}) {
       taper = Math.min(taper, distToNext / DOOR_TAPER_DIST);
     }
 
+    let doorFade = 1.0;
+    if (nodes[agent.currentNodeIndex].kind === "door" && clampedProg < DOOR_FADE_DIST) {
+      doorFade = Math.min(doorFade, smoothstep(clampedProg / DOOR_FADE_DIST));
+    }
+    if (
+      agent.state === "retiring" &&
+      nodes[agent.nextNodeIndex].kind === "door" &&
+      distToNext < DOOR_FADE_DIST
+    ) {
+      doorFade = Math.min(doorFade, smoothstep(distToNext / DOOR_FADE_DIST));
+    }
+    agent.portalFade = doorFade;
+
     const clampedOffset = Math.max(
       -agent.edgeWidth * 0.35,
       Math.min(agent.edgeWidth * 0.35, (agent.sideOffset + agent.lateralShift) * taper),
@@ -1779,6 +1798,7 @@ export function createCrowd(parent, options = {}) {
       follower.offsetS = 0;
       follower.offsetY = 0;
       follower.gaitWeight = 0;
+      follower.portalFade = 0;
       return;
     }
 
@@ -1828,6 +1848,7 @@ export function createCrowd(parent, options = {}) {
     follower.heading = leader.heading;
     follower.targetHeading = leader.targetHeading;
     follower.speed = leader.speed;
+    follower.portalFade = leader.portalFade;
     follower.gaitWeight = leader.gaitWeight;
     follower.gaitPhase = (follower.gaitPhase + ((leader.speed * dt) / follower.strideLength) * TWO_PI) % TWO_PI;
   }
@@ -1841,7 +1862,7 @@ export function createCrowd(parent, options = {}) {
       const lIdx = i * 2;
       const rIdx = lIdx + 1;
 
-      if (!a.active) {
+      if (!a.active || a.portalFade <= 0.005) {
         const theta = a.s / RADIUS;
         const px = RADIUS * Math.sin(theta);
         const py = a.y;
@@ -1873,7 +1894,8 @@ export function createCrowd(parent, options = {}) {
         continue;
       }
 
-      const sc = a.scale;
+      const fade = a.portalFade;
+      const sc = a.scale * fade;
       const gw = a.gaitWeight;
       const sit = smoothstep(a.sitBlend);
       const swing = Math.sin(a.gaitPhase);
@@ -2072,33 +2094,33 @@ export function createCrowd(parent, options = {}) {
 
         buildAgentFrame(a.dogS, a.dogY, a.height, a.dogHeading);
         const trot = Math.sin(a.dogPhase) * gw;
-        const dogBob = Math.abs(trot) * 0.025;
+        const dogBob = Math.abs(trot) * 0.025 * fade;
 
-        setPartMatrix(meshes.dogBodies, d, 0, 0, 0.35 + dogBob, 0, 0, 0, 0.22, 0.54, 0.21);
+        setPartMatrix(meshes.dogBodies, d, 0, 0, 0.35 * fade + dogBob, 0, 0, 0, 0.22 * fade, 0.54 * fade, 0.21 * fade);
         const sniff = Math.sin(clock * 1.8 + d) * 0.12;
-        setPartMatrix(meshes.dogHeads, d, 0, 0.32, 0.48 + dogBob, -0.1 + sniff, 0, Math.sin(clock * 1.1 + d) * 0.16, 0.17, 0.24, 0.17);
+        setPartMatrix(meshes.dogHeads, d, 0, 0.32 * fade, 0.48 * fade + dogBob, -0.1 + sniff, 0, Math.sin(clock * 1.1 + d) * 0.16, 0.17 * fade, 0.24 * fade, 0.17 * fade);
 
         // 4 dog legs (diagonal trot gait: FL & BR together, FR & BL together)
-        const legLen = 0.27;
+        const legLen = 0.27 * fade;
         for (let leg = 0; leg < 4; leg++) {
-          const lx = leg === 0 || leg === 2 ? -0.075 : 0.075;
-          const ly = leg < 2 ? 0.18 : -0.18;
+          const lx = (leg === 0 || leg === 2 ? -0.075 : 0.075) * fade;
+          const ly = (leg < 2 ? 0.18 : -0.18) * fade;
           const phaseSign = leg === 0 || leg === 3 ? 1 : -1;
           const legPitch = trot * 0.55 * phaseSign;
-          const cz = 0.27 - 0.5 * legLen * Math.cos(legPitch);
+          const cz = legLen - 0.5 * legLen * Math.cos(legPitch);
           const cy = ly + 0.5 * legLen * Math.sin(legPitch);
-          setPartMatrix(meshes.dogLegs, d * 4 + leg, lx, cy, cz, legPitch, 0, 0, 0.06, 0.06, legLen);
+          setPartMatrix(meshes.dogLegs, d * 4 + leg, lx, cy, cz, legPitch, 0, 0, 0.06 * fade, 0.06 * fade, legLen);
         }
 
         // Leash connecting walker right hand to dog collar in world space
-        _vCollarWorld.set(0, 0.24, 0.43 + dogBob).applyMatrix4(_mAgent);
+        _vCollarWorld.set(0, 0.24 * fade, 0.43 * fade + dogBob).applyMatrix4(_mAgent);
         _vDir.subVectors(_vCollarWorld, _vHandWorld);
         const leashLen = _vDir.length();
         if (leashLen > 0.01) {
           _vMid.addVectors(_vHandWorld, _vCollarWorld).multiplyScalar(0.5);
           _vDir.divideScalar(leashLen);
           _qRot.setFromUnitVectors(_vZAxis, _vDir);
-          _vScale.set(0.018, 0.018, leashLen);
+          _vScale.set(0.018 * fade, 0.018 * fade, leashLen);
           _mPart.compose(_vMid, _qRot, _vScale);
           meshes.dogLeashes.setMatrixAt(d, _mPart);
         } else {

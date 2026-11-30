@@ -110,6 +110,11 @@ const EXIT_DESCRIPTORS = new Map(
   ]),
 );
 
+const stopNamesList =
+  stops.length <= 2
+    ? stops.map((entry) => entry.name).join(" and ")
+    : `${stops.slice(0, -1).map((entry) => entry.name).join(", ")}, and ${stops[stops.length - 1].name}`;
+
 const INSPECT_DESCRIPTORS = new Map(
   stops.map((stop) => [
     stop.id,
@@ -117,9 +122,7 @@ const INSPECT_DESCRIPTORS = new Map(
       kind: "inspect",
       stationId: stop.id,
       prompt: `Inspect tram stop · ${stop.name}`,
-      message: axial
-        ? `${stop.name} · Elevated civilian shuttle serves Greenway Gateway, Market Square, Glasshouse 01, Meridian Plaza, and Civic Tower.`
-        : `${stop.name} · Elevated civilian shuttle serves ${stops.map((entry) => entry.name).join(" and ")}.`,
+      message: `${stop.name} · Elevated civilian shuttle serves ${stopNamesList}.`,
     }),
   ]),
 );

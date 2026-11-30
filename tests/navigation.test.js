@@ -818,11 +818,13 @@ test("live delivery, maintenance, and sunline jobs follow actual state/view adva
 
 test("tram targets, riding disembark guidance, wrong-level rejection, and ground final-leg arrival", () => {
   const nav = createNavigation();
-  const gateway = TRAM_STOPS[0];
-  const market = TRAM_STOPS[1];
-  const glasshouseStop = TRAM_STOPS[2];
-  const plazaStop = TRAM_STOPS[3];
-  const towerStop = TRAM_STOPS[4];
+  const stopById = (id) => TRAM_STOPS.find((stop) => stop.id === id);
+  const gateway = stopById("tram-gateway");
+  const market = stopById("tram-market");
+  const glasshouseStop = stopById("tram-glasshouse");
+  const centralStop = stopById("tram-central");
+  const plazaStop = stopById("tram-plaza");
+  const towerStop = stopById("tram-tower");
 
   // 1. On-foot selection of a tram station guides to the ground pad and requires ground height to arrive
   nav.select({ kind: "destination", id: market.id });
@@ -952,6 +954,17 @@ test("tram targets, riding disembark guidance, wrong-level rejection, and ground
     {},
   );
   assert.equal(onPlazaGroundPad.arrived, true);
+
+  nav.select({ kind: "destination", id: centralStop.id });
+  const ridingToCentralStop = nav.getWaypoint(
+    { theta: TRAM_THETA, y: gateway.y, height: TRAM_HEIGHT, traversalMode: "tram" },
+    {},
+  );
+  assert.equal(ridingToCentralStop.arrived, false);
+  assert.equal(ridingToCentralStop.guidance.theta, TRAM_THETA);
+  assert.equal(ridingToCentralStop.guidance.y, centralStop.y);
+  assert.equal(ridingToCentralStop.guidance.height, TRAM_HEIGHT);
+  assert.equal(ridingToCentralStop.guidance.name, `Disembark at ${centralStop.name}`);
 
   // 4. Cross-floor targets while riding disembark at nearest appropriate surface stop first
   nav.select({ kind: "destination", id: "skyroom" });
