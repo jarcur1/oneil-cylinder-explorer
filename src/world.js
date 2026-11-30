@@ -842,7 +842,9 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     worldGroup.add(endGroup);
   }
 
-  // Recess structural rings into the shell, leaving the walking surface clear.
+  // Structural rings sit entirely outside the shell so they never break the walking surface.
+  // Tessellation is fine enough that the inner edge's chords stay outside RADIUS too
+  // (sag = R(1 - cos(PI / 256)) ≈ 2.7 cm < the 8 cm clearance).
   const endRingY = LENGTH / 2 - 15;
   const ringGirdersY = [
     -endRingY,
@@ -856,10 +858,10 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
   for (const ry of ringGirdersY) {
     const thickness = Math.abs(ry) >= endRingY - 1 ? 3.0 : 1.6;
     const ringTorus = new THREE.TorusGeometry(
-      RADIUS + thickness - 0.15,
+      RADIUS + thickness + 0.08,
       thickness,
       16,
-      96,
+      256,
     );
     const ringTorusMesh = new THREE.Mesh(ringTorus, ringGirdMat);
     ringTorusMesh.rotation.x = Math.PI / 2;
