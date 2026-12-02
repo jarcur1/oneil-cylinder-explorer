@@ -35,10 +35,13 @@ import { MIDTOWN_LAYOUT, inMidtown } from "./midtown-layout.js";
 import { buildCityBlocks } from "./city-block-kit.js";
 import {
   RESIDENTIAL_LAYOUTS,
-  STADIUM_HOARDING_RECT,
   inNeighbourhoodOrConnector,
 } from "./residential-layouts.js";
-import { buildResidential, buildStadiumHoarding } from "./residential-kit.js";
+import { buildResidential } from "./residential-kit.js";
+import { inAuroraFields } from "./aurora-layout.js";
+import { createAuroraFields } from "./aurora-fields.js";
+import { inStadium } from "./stadium-layout.js";
+import { createStadium } from "./stadium.js";
 
 // Deterministic PRNG (Mulberry32)
 function createRng(seed = 0x5a17e) {
@@ -496,8 +499,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     const margin = Math.max(width, depth) / 2 + 5;
     if (inDistrict(arc, y, margin) || inCity(arc, y, margin) || inMidtown(arc, y, margin) ||
         inNeighbourhoodOrConnector(arc, y, margin) ||
-        (arc >= STADIUM_HOARDING_RECT.sMin - margin && arc <= STADIUM_HOARDING_RECT.sMax + margin &&
-         y >= STADIUM_HOARDING_RECT.yMin - margin && y <= STADIUM_HOARDING_RECT.yMax + margin) ||
+        inAuroraFields(arc, y, margin) || inStadium(arc, y, margin) ||
         inReservoir(arc, y, margin) || inStillwaterTramCorridor(arc, y, margin)) continue;
 
     // 1. Spawn clearing
@@ -655,7 +657,9 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     const tRight = 7.5 / RADIUS;
     if (!inStillwaterTramCorridor(tLeft * RADIUS, y, 5) && !inNeighbourhoodOrConnector(tLeft * RADIUS, y, 4))
       treeList.push({ theta: tLeft, y, scale: 0.95 });
-    if (!inStillwaterTramCorridor(tRight * RADIUS, y, 5) && !inNeighbourhoodOrConnector(tRight * RADIUS, y, 4))
+    if (!inStillwaterTramCorridor(tRight * RADIUS, y, 5) &&
+        !inNeighbourhoodOrConnector(tRight * RADIUS, y, 4) &&
+        !inAuroraFields(tRight * RADIUS, y, 4))
       treeList.push({ theta: tRight, y, scale: 0.95 });
   }
 
@@ -667,8 +671,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     const arc = wrappedDeltaTheta(theta, 0) * RADIUS;
     if (inDistrict(arc, y, 6) || inCity(arc, y, 6) || inMidtown(arc, y, 6) ||
         inNeighbourhoodOrConnector(arc, y, 6) ||
-        (arc >= STADIUM_HOARDING_RECT.sMin - 6 && arc <= STADIUM_HOARDING_RECT.sMax + 6 &&
-         y >= STADIUM_HOARDING_RECT.yMin - 6 && y <= STADIUM_HOARDING_RECT.yMax + 6) ||
+        inAuroraFields(arc, y, 6) || inStadium(arc, y, 6) ||
         inReservoir(arc, y, 6) || inStillwaterTramCorridor(arc, y, 5)) continue;
 
     const dSpawnArc = shortestArc(theta, SPAWN.theta) * RADIUS;
@@ -903,7 +906,8 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
   const residential = RESIDENTIAL_LAYOUTS.map((layout) =>
     buildResidential(districtGroup, layout),
   );
-  const stadiumHoarding = buildStadiumHoarding(districtGroup);
+  const aurora = createAuroraFields(districtGroup);
+  const stadium = createStadium(districtGroup);
   obstacles.push(
     ...copyTranslatedObstacles(village.obstacles, GREENWAY_PLACEMENT),
     ...copyTranslatedObstacles(farm.obstacles, GREENWAY_PLACEMENT),
@@ -920,7 +924,8 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     ...stillwaterCare.obstacles,
     ...midtown.obstacles,
     ...residential.flatMap((r) => r.obstacles),
-    ...stadiumHoarding.obstacles,
+    ...aurora.obstacles,
+    ...stadium.obstacles,
     // The living surface is a deck, not the outermost pressure-hull floor.
     // Its underside stays solid above the enclosed service spaces.
     {
@@ -1017,6 +1022,8 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     clock.update(dt);
     applyTimeLighting();
     farm.update(dt, elapsed);
+    aurora.update(dt, elapsed);
+    stadium.update(dt);
     cityStreets.update(dt);
     residents.update(dt, elapsed);
     crowd.update(dt, clock.hour, playerState);
@@ -1063,7 +1070,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     trams,
     midtown,
     residential,
-    stadiumHoarding,
+    stadium,
     update,
   };
 }

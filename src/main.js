@@ -10,6 +10,8 @@ import { CITY_NAME, CITY_ARRIVAL, inCity } from "./city-layout.js";
 import { RESERVOIR_NAME, RESERVOIR_ARRIVAL, inReservoir } from "./reservoir-layout.js";
 import { MIDTOWN_NAME, inMidtown } from "./midtown-layout.js";
 import { neighbourhoodAt } from "./residential-layouts.js";
+import { AURORA_FIELDS, inAuroraFields } from "./aurora-layout.js";
+import { STADIUM, inStadium } from "./stadium-layout.js";
 import { getCityLift } from "./city-transit.js";
 import { CARETAKER } from "./maintenance-layout.js";
 import { createSaveStore } from "./save-game.js";
@@ -187,7 +189,7 @@ try {
   let droneDrag = null;
   let usingOptics = false;
   let opticViewIndex = 0;
-  const { delivery, maintenance, sunline, residents, trams } = world;
+  const { delivery, maintenance, sunline, residents, trams, stadium } = world;
   const tramByLineId = new Map(trams.map((tram) => [tram.lineId, tram]));
   const tramStops = new Map(
     trams.map((tram) => [tram.lineId, new Map(tram.line.stops.map((stop) => [stop.id, stop]))]),
@@ -974,6 +976,10 @@ try {
       areaText = MIDTOWN_NAME.toUpperCase();
     } else if (neighbourhoodAt(arc, state.y)) {
       areaText = neighbourhoodAt(arc, state.y).name.toUpperCase();
+    } else if (inAuroraFields(arc, state.y)) {
+      areaText = AURORA_FIELDS.name.toUpperCase();
+    } else if (inStadium(arc, state.y)) {
+      areaText = STADIUM.name.toUpperCase();
     } else if (state.height >= -1 && state.height < 8 && inReservoir(arc, state.y)) {
       areaText = RESERVOIR_NAME.toUpperCase();
     } else if (state.height < 2 && state.y < -ENDCAP_AREA_Y) {
@@ -1139,7 +1145,8 @@ try {
           lift?.prompt ||
           (tramAction?.kind === "inspect" ? tramAction.prompt : null) ||
           (canLaunchDrone(state) ? "Launch survey drone" : null) ||
-          (canUseOptics(state) ? "Look through the telescope" : null);
+          (canUseOptics(state) ? "Look through the telescope" : null) ||
+          stadium.getPrompt(state);
       }
     }
     const hideInteraction =
@@ -1473,6 +1480,9 @@ try {
         launchDrone();
       } else if (!activeDialogue && canUseOptics(state)) {
         enterOptics();
+      } else if (!activeDialogue && stadium.interact(state)) {
+        showToast("Watch where the ball lands relative to the straight line.");
+        updateHUD();
       }
     } catch (error) {
       handleFatalError(error);

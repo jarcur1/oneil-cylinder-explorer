@@ -3,13 +3,6 @@
 // landmarks.js, habitat-map.js, and headless Node tests.
 import { RADIUS } from "./habitat.js";
 
-export const STADIUM_HOARDING_RECT = Object.freeze({
-  sMin: 80,
-  sMax: 220,
-  yMin: 690,
-  yMax: 770,
-});
-
 function freezeRect(sMin, sMax, yMin, yMax) {
   return Object.freeze({ sMin, sMax, yMin, yMax });
 }
@@ -579,7 +572,7 @@ function buildVesperGardens() {
 
 // ---------------------------------------------------------------------------
 // 4. Vesper Mews (east of promenade, s 20..150, y 600..680)
-//    Rowhouse mews + cottages; stadium hoarding sits immediately north (y 690..770)
+//    Rowhouse mews + cottages; the court lane leads north to New Dawn Stadium.
 // ---------------------------------------------------------------------------
 function buildVesperMews() {
   const id = "vesper-mews";

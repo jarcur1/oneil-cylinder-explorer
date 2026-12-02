@@ -34,9 +34,6 @@ test("residential neighbourhoods draw calls, collisions, connector walks, and da
       drawCallsById[layout.id] = { draws, names };
     }
 
-    const hoardingGroup = f.scene.getObjectByName("stadium_hoarding");
-    if (!hoardingGroup) throw new Error("Missing stadium_hoarding group");
-
     // Helper to walk straight in a direction until target condition or maxSteps
     const getPos = () => {
       const st = {};
@@ -172,7 +169,7 @@ test("residential neighbourhoods draw calls, collisions, connector walks, and da
     await page.screenshot({ path: testInfo.outputPath(`${v.id}-night.png`) });
   }
 
-  // Elevated overview showing Vesper Gardens, Vesper Mews, and the New Dawn Stadium hoarding
+  // Elevated overview showing Vesper Gardens, Vesper Mews, and New Dawn Stadium
   await page.evaluate(async () => {
     const f = window.__worldFixture;
     const { RADIUS } = f.layouts;
