@@ -11,6 +11,8 @@ import { SUNLINE_TRANSFERS } from "./sunline-transit.js";
 import { TRAM_THETA, TRAM_HEIGHT, TRAM_STOPS, TRAM_LINES, AXIAL_TRAM_LINE, STILLWATER_TRAM_LINE } from "./tram-layout.js";
 import { LIBRARY_TARGET } from "./library-layout.js";
 import { RESERVOIR_TARGETS } from "./reservoir-layout.js";
+import { AURORA_OVERLOOK } from "./aurora-layout.js";
+import { STADIUM_ENTRANCE } from "./stadium-layout.js";
 
 const TWO_PI = Math.PI * 2;
 const SEAM_MIN = -Math.PI / 2;
@@ -125,8 +127,8 @@ const tramAccessTargets = TRAM_LINES.flatMap((line) => line.stops).map((stop) =>
   });
 });
 
-TARGET_RANGE_BY_ID.set(LIBRARY_TARGET.id, LIBRARY_TARGET.range);
-for (const target of RESERVOIR_TARGETS) {
+const publicTargets = [LIBRARY_TARGET, ...RESERVOIR_TARGETS, AURORA_OVERLOOK, STADIUM_ENTRANCE];
+for (const target of publicTargets) {
   TARGET_RANGE_BY_ID.set(target.id, target.range);
 }
 
@@ -135,8 +137,7 @@ export const NAV_TARGETS = Object.freeze([
   ...cityAccessTargets,
   ...sunlineAccessTargets,
   ...tramAccessTargets,
-  LIBRARY_TARGET,
-  ...RESERVOIR_TARGETS,
+  ...publicTargets,
 ]);
 
 const TARGET_BY_ID = new Map(NAV_TARGETS.map((target) => [target.id, target]));

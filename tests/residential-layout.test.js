@@ -8,14 +8,11 @@ import {
   RESIDENTIAL_LAYOUTS,
   RESIDENTIAL_NEIGHBOURHOODS,
   RESIDENTIAL_STOPS,
-  STADIUM_HOARDING_RECT,
   neighbourhoodAt,
   inNeighbourhoods,
 } from "../src/residential-layouts.js";
-import {
-  collectResidentialObstacles,
-  collectStadiumHoardingObstacles,
-} from "../src/residential-kit.js";
+import { collectResidentialObstacles } from "../src/residential-kit.js";
+import { STADIUM } from "../src/stadium-layout.js";
 
 function rectsOverlap(a, b) {
   return a.sMin < b.sMax && a.sMax > b.sMin && a.yMin < b.yMax && a.yMax > b.yMin;
@@ -106,7 +103,13 @@ test("neighbourhood bounds respect all keep-outs", () => {
       yMin: CITY_BOUNDS.minY,
       yMax: CITY_BOUNDS.maxY,
     },
-    { name: "Stadium site", ...STADIUM_HOARDING_RECT },
+    {
+      name: STADIUM.name,
+      sMin: STADIUM.bounds.minS,
+      sMax: STADIUM.bounds.maxS,
+      yMin: STADIUM.bounds.minY,
+      yMax: STADIUM.bounds.maxY,
+    },
   ];
 
   for (const layout of RESIDENTIAL_LAYOUTS) {
@@ -227,11 +230,6 @@ test("walk graph is connected, district-prefixed, and clear of obstacles with pl
       `${layout.id} walk graph not connected (${visited.size}/${layout.walkNodes.length})`,
     );
   }
-});
-
-test("stadium hoarding emits 4 perimeter obstacles", () => {
-  const obs = collectStadiumHoardingObstacles();
-  assert.equal(obs.length, 4);
 });
 
 test("cottage porch and gable roof collider tops match rendered heights within 0.15 m", () => {

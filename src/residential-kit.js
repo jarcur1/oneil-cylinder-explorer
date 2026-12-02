@@ -1,5 +1,4 @@
-// Procedural curved-hull geometry and collision builder for residential neighbourhoods
-// plus the New Dawn Stadium construction hoarding.
+// Procedural curved-hull geometry and collision builder for residential neighbourhoods.
 import * as THREE from "three";
 import {
   cylPoint,
@@ -7,7 +6,6 @@ import {
   makeRepeatingFacade,
   obstacleFromPrism,
 } from "./kit-primitives.js";
-import { STADIUM_HOARDING_RECT } from "./residential-layouts.js";
 
 const PALETTE_RGB = Object.freeze({
   brick: [0.74, 0.41, 0.33],
@@ -328,18 +326,6 @@ export function collectResidentialObstacles(layout) {
   }
 
   return obstacles;
-}
-
-export function collectStadiumHoardingObstacles() {
-  const r = STADIUM_HOARDING_RECT;
-  const t = 0.6;
-  const h = 3.4;
-  return [
-    makeObstacle(r.sMin, r.sMax, r.yMin, r.yMin + t, 0, h),
-    makeObstacle(r.sMin, r.sMax, r.yMax - t, r.yMax, 0, h),
-    makeObstacle(r.sMin, r.sMin + t, r.yMin, r.yMax, 0, h),
-    makeObstacle(r.sMax - t, r.sMax, r.yMin, r.yMax, 0, h),
-  ];
 }
 
 function addTri(batch, a, b, c, colorRgb) {
@@ -1069,106 +1055,4 @@ export function buildResidential(parent, layout) {
 
   parent.add(group);
   return { group, obstacles: collectResidentialObstacles(layout) };
-}
-
-function createHoardingSignMaterial() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#1b3a4b";
-  ctx.fillRect(0, 0, 512, 128);
-  ctx.fillStyle = "#e6a83a";
-  ctx.fillRect(0, 0, 512, 14);
-  ctx.fillRect(0, 114, 512, 14);
-  ctx.fillStyle = "#f7f2e7";
-  ctx.font = "bold 30px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("New Dawn Stadium · opening soon", 256, 66);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return new THREE.MeshLambertMaterial({ map: tex });
-}
-
-export function buildStadiumHoarding(parent) {
-  const group = new THREE.Group();
-  group.name = "stadium_hoarding";
-
-  const r = STADIUM_HOARDING_RECT;
-  const t = 0.6;
-  const h = 3.4;
-  const fenceBatch = createFaceBatch({ withColor: true, withUv: false });
-  const panelColors = [
-    [0.16, 0.34, 0.44],
-    [0.24, 0.45, 0.52],
-    [0.84, 0.63, 0.25],
-    [0.19, 0.38, 0.46],
-  ];
-  const postRgb = [0.14, 0.18, 0.22];
-  const stripeRgb = [0.90, 0.68, 0.24];
-
-  // Segmented coloured hoarding panels along south & north walls
-  const segW = 14;
-  let idx = 0;
-  for (let s = r.sMin; s < r.sMax; s += segW) {
-    const s1 = Math.min(r.sMax, s + segW);
-    const col = panelColors[idx++ % panelColors.length];
-    fenceBatch.addCurvedPrism({ sMin: s, sMax: s1, yMin: r.yMin, yMax: r.yMin + t, base: 0, height: h, colorRgb: col });
-    fenceBatch.addCurvedPrism({ sMin: s, sMax: s1, yMin: r.yMax - t, yMax: r.yMax, base: 0, height: h, colorRgb: col });
-    fenceBatch.addCurvedPrism({ sMin: s - 0.15, sMax: s + 0.15, yMin: r.yMin - 0.1, yMax: r.yMin + t + 0.1, base: 0, height: h + 0.2, colorRgb: postRgb, segs: 1 });
-  }
-  // West & east walls
-  fenceBatch.addCurvedPrism({ sMin: r.sMin, sMax: r.sMin + t, yMin: r.yMin, yMax: r.yMax, base: 0, height: h, colorRgb: panelColors[0] });
-  fenceBatch.addCurvedPrism({ sMin: r.sMax - t, sMax: r.sMax, yMin: r.yMin, yMax: r.yMax, base: 0, height: h, colorRgb: panelColors[1] });
-
-  // Top amber safety band around full perimeter
-  fenceBatch.addCurvedPrism({ sMin: r.sMin, sMax: r.sMax, yMin: r.yMin - 0.06, yMax: r.yMin + t + 0.06, base: h - 0.35, height: 0.35, colorRgb: stripeRgb });
-  fenceBatch.addCurvedPrism({ sMin: r.sMin - 0.06, sMax: r.sMin + t + 0.06, yMin: r.yMin, yMax: r.yMax, base: h - 0.35, height: 0.35, colorRgb: stripeRgb });
-
-  const fenceMesh = fenceBatch.toMesh(
-    new THREE.MeshLambertMaterial({ vertexColors: true }),
-    "stadium_hoarding_fence",
-  );
-  if (fenceMesh) {
-    fenceMesh.castShadow = true;
-    fenceMesh.receiveShadow = true;
-    group.add(fenceMesh);
-  }
-
-  // Painted sign boards facing south toward Vesper Mews and west toward the promenade
-  const signBatch = createFaceBatch({ withColor: false, withUv: true });
-  signBatch.addWallPanel({
-    side: "south",
-    sMin: 102,
-    sMax: 126,
-    yMin: r.yMin,
-    yMax: r.yMin + t,
-    base: 0.65,
-    height: 2.3,
-    offset: 0.08,
-    uMin: 0,
-    uMax: 1,
-  });
-  signBatch.addWallPanel({
-    side: "west",
-    sMin: r.sMin,
-    sMax: r.sMin + t,
-    yMin: 710,
-    yMax: 734,
-    base: 0.65,
-    height: 2.3,
-    offset: 0.08,
-    uMin: 0,
-    uMax: 1,
-  });
-  const signMesh = signBatch.toMesh(createHoardingSignMaterial(), "stadium_hoarding_sign");
-  if (signMesh) {
-    group.add(signMesh);
-  }
-
-  parent.add(group);
-  return { group, obstacles: collectStadiumHoardingObstacles() };
 }
