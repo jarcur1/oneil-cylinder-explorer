@@ -1479,5 +1479,5 @@ export function createMeridianMarket(parent) {
   box(propsGroup, "market_pocket_compost_bin", mats.produceRoof, 32.0, -64.45, 0.72, 0.72, 0.95, 0);
   box(propsGroup, "market_pocket_recycle_bin", mats.tealMetal, 32.0, -63.55, 0.72, 0.72, 0.95, 0);
 
-  return { obstacles };
+  return { obstacles, globes: [...bollardGlobes, ...cafeGlobes] };
 }

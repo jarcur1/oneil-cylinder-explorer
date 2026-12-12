@@ -26,7 +26,10 @@ const views = [
   ["midtown-control", [0, -25, 1.7], [0, 10, 5]],
 ];
 const route = { s: 21, y: 365, yaw: 0, hour: 12, dt: 1 / 30, warmup: 30, samples: 120 };
-const output = process.argv[2] || `test-results/meridian-${Date.now()}`;
+const meridian = process.env.MERIDIAN_LIGHTING || "high";
+assert(["off", "performance", "high", "cinematic"].includes(meridian));
+const query = `?meridian=${meridian}`;
+const output = process.argv.slice(2).find((arg) => !arg.startsWith("--")) || `test-results/meridian-${Date.now()}`;
 const file = (name) => path.join(output, name);
 // Never overwrite a previous run, including the original reference set.
 await mkdir(path.dirname(output), { recursive: true });
@@ -108,7 +111,10 @@ async function capture(browser, baseURL) {
   page.setDefaultTimeout(120_000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  page.on("console", (message) => {
+    if (message.type() === "error" && /shader|webgl/i.test(message.text())) errors.push(message.text());
+  });
+  await page.goto(`/${query}`);
   await page.locator("#start-city:enabled").waitFor();
   const readyMs = await page.evaluate(() => performance.now());
   await page.locator("#start-city").click();
@@ -116,7 +122,7 @@ async function capture(browser, baseURL) {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.screenshot({ path: file("hud.jpg"), quality: 96 });
   const fixture = async () => {
-    await page.goto("/checks/world.html");
+    await page.goto(`/checks/world.html${query}`);
     await page.waitForFunction(() => Boolean(window.__worldFixture));
   };
   await fixture();
@@ -130,7 +136,7 @@ async function capture(browser, baseURL) {
   const environment = {
     browser: `Chromium ${browser.version()}`, os: `${os.platform()} ${os.release()} ${os.arch()}`,
     cpu: os.cpus()[0].model, logicalCores: os.cpus().length, ramGiB: Math.round(os.totalmem() / 2 ** 30),
-    viewport, ...graphics, readyMs,
+    viewport, ...graphics, readyMs, meridian,
   };
   console.log(environment);
   async function run(record) {
@@ -153,6 +159,10 @@ async function capture(browser, baseURL) {
     summary[key] = { median: percentile(0.5), p95: percentile(0.95), peak: values.at(-1) };
   }
   console.table(summary);
+  if (process.argv.includes("--timing-only")) {
+    assert.deepEqual(errors, []);
+    return { environment, route, endY, summary, samples };
+  }
   await fixture();
   const frames = {};
   for (const [phase, hour] of Object.entries(hours)) {
@@ -184,7 +194,7 @@ function gallery({ summary, environment }) {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Meridian · Reference views</title><style>
 body{background:#102023;color:#f5f0df;font:16px/1.5 system-ui;margin:3vw}h1{margin-bottom:0}h2{font-size:1.15rem;text-transform:capitalize}a{color:#abe6c8}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem}img,video{width:100%;display:block}p{max-width:85ch}
-</style><h1>Meridian · Reference views</h1>
+</style><h1>Meridian · ${meridian} lighting</h1>
 <p>1280 × 800 · ${environment.browser} · ${summary.ms.median.toFixed(1)} ms median / ${summary.ms.p95.toFixed(1)} ms p95 on the market walk · <a href="capture.json">Hardware, cameras and measurements</a></p>
 <p>${environment.backend.replaceAll("&", "&amp;").replaceAll("<", "&lt;")} · ${(environment.readyMs / 1000).toFixed(2)} s to entry · ${summary.calls.p95} calls / ${summary.triangles.p95} triangles at p95 · ${summary.textures.peak} peak textures</p>
 <p>Each row shows noon, 19:45 and 23:00. Open any still at full resolution. The HUD uses the real app’s starting clock. Video is a separate pass, not the timing sample.</p>
@@ -203,8 +213,8 @@ try {
   browser = await chromium.launch({ channel, ...launchOptions });
   const report = await capture(browser, server.resolvedUrls.local[0]);
   await writeFile(file("capture.json"), JSON.stringify(report, null, 2) + "\n");
-  await writeFile(file("index.html"), gallery(report));
-  console.log(path.resolve(file("index.html")));
+  if (report.frames) await writeFile(file("index.html"), gallery(report));
+  console.log(path.resolve(file(report.frames ? "index.html" : "capture.json")));
 } finally {
   await browser?.close();
   await server.close();

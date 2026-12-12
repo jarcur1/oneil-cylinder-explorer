@@ -1577,5 +1577,5 @@ export function createCityStreets(parent) {
     ringMesh2.rotation.x += dt * 0.02;
   }
 
-  return { obstacles, update };
+  return { obstacles, update, lampLocations };
 }
