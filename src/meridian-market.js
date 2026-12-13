@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RADIUS } from "./habitat.js";
+import { pave, relief } from "./meridian-finishes.js";
 import { addCivicBlock, addCivicSolid } from "./civic-primitives.js";
 import {
   addOrientedPanel,
@@ -144,7 +145,7 @@ function drawBackWallGraphic(ctx, w, h, kind) {
   if (kind === "produce") {
     // Painted orchard crate shelves & market awning stripes behind the counter
     for (let shelf = 0; shelf < 3; shelf++) {
-      const sy = 70 + shelf * 70;
+      const sy = 40 + shelf * 70;
       ctx.fillStyle = "#5c422a";
       ctx.fillRect(28, sy + 42, w - 56, 10);
       const colors = ["#c84b31", "#e5a93c", "#5b8c4a", "#d96b38"];
@@ -152,9 +153,13 @@ function drawBackWallGraphic(ctx, w, h, kind) {
         ctx.fillStyle = "#7a5837";
         ctx.fillRect(40 + col * 74, sy + 12, 60, 30);
         ctx.fillStyle = colors[(shelf + col) % colors.length];
-        ctx.beginPath();
-        ctx.arc(70 + col * 74, sy + 12, 14, Math.PI, 0);
-        ctx.fill();
+        for (let fruit = -2; fruit <= 2; fruit++) {
+          ctx.beginPath();
+          ctx.arc(70 + col * 74 + fruit * 10, sy + 11 + Math.abs(fruit) * 2, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#ecd7ab";
+        ctx.fillRect(59 + col * 74, sy + 23, 22, 9);
       }
     }
     return;
@@ -214,7 +219,13 @@ function drawBackWallGraphic(ctx, w, h, kind) {
   }
   ctx.fillStyle = "#efe5cf";
   for (let i = 0; i < 6; i++) {
-    ctx.fillRect(52 + i * 70, 152, 28, 30);
+    const x = 52 + i * 70;
+    ctx.fillRect(x, 152, 28, 30);
+    ctx.strokeStyle = "#efe5cf";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(x + 28, 165, 9, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
   }
 }
 
@@ -700,6 +711,8 @@ export function createMeridianMarket(parent) {
   // 2. SHARED SHOP SHELL BUILDER
   // Low single-story pavilions inside s=27..35, y=-90..-53 (west of Lantern Court s>=36)
   // ==========================================
+  const shopLights = [];
+  const counterBattens = [];
   function buildStorefrontShell(
     group,
     prefix,
@@ -786,20 +799,57 @@ export function createMeridianMarket(parent) {
     );
 
     // West wall display alcove graphic behind the walk-up counter
-    addSign(
+    const displayWidth = Math.min(4.2, counterDepth - 0.4);
+    const display = addSign(
       group,
       `${prefix}_backwall_display`,
       28.67,
       counterY,
       1.82,
       "west",
-      Math.min(4.2, counterDepth - 0.4),
+      displayWidth,
       1.55,
       512,
       256,
-      (ctx, cw, ch) => drawBackWallGraphic(ctx, cw, ch, graphicKind),
+      (ctx, cw, ch) => {
+        drawBackWallGraphic(ctx, cw, ch, graphicKind);
+        const glow = ctx.createLinearGradient(0, 0, 0, ch);
+        glow.addColorStop(0, "rgba(255,198,101,.68)");
+        glow.addColorStop(0.42, "rgba(245,151,57,.12)");
+        glow.addColorStop(1, "rgba(15,9,12,.42)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, cw, ch);
+      },
       { unlit: false, offset: true, roughness: 0.72, metalness: 0.08 },
     );
+
+    // The opaque back wall remains closed. Deep returns, lit soffits and
+    // foreground shelving give the counter parallax without a false doorway.
+    display.material.emissiveMap = display.material.map;
+    display.material.emissive.setHex(0xffddae);
+    display.material.userData.nightGlow = { baseEmissiveIntensity: 0.35, nightEmissiveIntensity: 1.6 };
+    const returns = [[28.37, counterY, 0.66, displayWidth + 0.16, 0.08, 2.59]];
+    for (const side of [-1, 1]) {
+      returns.push([28.4, counterY + side * (displayWidth / 2 + 0.04), 0.6, 0.1, 1.63, 0.96]);
+    }
+    if (graphicKind === "repair") {
+      for (let i = -2; i <= 2; i++) returns.push([27.42, y + 1.6 * i, 2.5, 0.08, 0.16, awningBase - 0.16]);
+      shopLights.push([27.75, counterY, 0.18, displayWidth, 0.07, 2.5]);
+    } else {
+      for (const level of (graphicKind === "cafe" ? [1.46, 1.97] : [1.65, 2.08])) {
+        returns.push([28.56, counterY, 0.22, displayWidth, 0.055, level]);
+      }
+      for (let i = -1; i <= 1; i++) {
+        const cy = counterY + i * 1.35;
+        returns.push([27.65, cy, 0.28, 0.35, 0.09, awningBase - 0.1]);
+        shopLights.push([27.65, cy, 0.18, 0.23, 0.13, awningBase - 0.23]);
+      }
+    }
+    relief(group, fasciaMat, returns);
+    shopLights.push([28.19, counterY, 0.13, displayWidth - 0.1, 0.05, 2.54]);
+    for (let j = 0; j < 20; j++) {
+      counterBattens.push([27.38, counterY + (j - 9.5) * counterDepth / 20, 0.06, 0.064, 0.67, 0.17]);
+    }
 
     // Front fascia posts framing the shopfront around s=27.45
     const postOffset = depth / 2 - 0.4;
@@ -891,7 +941,7 @@ export function createMeridianMarket(parent) {
     block(
       group,
       `${prefix}_awning_valance`,
-      trimMat,
+      awningMat,
       26.14,
       y,
       0.08,
@@ -905,20 +955,20 @@ export function createMeridianMarket(parent) {
       group,
       `${prefix}_sign_backing`,
       fasciaMat,
-      27.44,
+      26.22,
       y,
       0.14,
       5.7,
       1.15,
-      wallHeight - 0.62,
+      awningBase + 0.16,
       false,
     );
     addSign(
       group,
       `${prefix}_name_sign`,
-      27.35,
+      26.13,
       y,
-      wallHeight - 0.04,
+      awningBase + 0.74,
       "west",
       5.5,
       1.04,
@@ -969,7 +1019,8 @@ export function createMeridianMarket(parent) {
   // Striped cream awning ribs & front crates
   const produceStripes = [];
   for (let i = -3; i <= 3; i += 2) {
-    produceStripes.push([27.4, -82 + i * 1.0, 2.84, 2.52, 0.72, 0.05]);
+    produceStripes.push([27.4, -82 + i, 2.84, 2.52, 0.82, 0.05],
+      [26.09, -82 + i, 2.53, 0.05, 0.82, 0.36]);
   }
   addInstanced(
     produceGroup,
@@ -1245,7 +1296,8 @@ export function createMeridianMarket(parent) {
   });
 
   // Gold awning border stripe & warm under-canopy pendant globes
-  block(cafeGroup, "cafe_awning_gold_trim", mats.brass, 26.22, -58, 0.12, 7.82, 0.08, 2.74);
+  block(cafeGroup, "cafe_awning_gold_trim", mats.brass, 26.09, -58, 0.05, 7.82, 0.06, 2.56);
+  relief(cafeGroup, mats.brass, [-60.2, -58, -55.8].map(y => [26.8, y, 0.04, 0.04, 0.17, 2.53]));
   const cafeGlobes = [];
   for (const gy of [-60.2, -58.0, -55.8]) {
     cafeGlobes.push([26.8, gy, 2.38, 0.22, 0.22, 0.22]);
@@ -1265,16 +1317,16 @@ export function createMeridianMarket(parent) {
   }
   addInstanced(cafeGroup, "cafe_pastries", UNIT_SPHERE, mats.pastryGold, pastryPlacements);
 
-  // Prominent wall-mounted café menu board beside pass-through (y = -60.9)
-  box(cafeGroup, "cafe_wall_menu_frame", mats.woodDark, 28.64, -60.9, 0.06, 1.72, 1.38, 1.12, false);
+  // Flush with the front of the display return so it reads from either side.
+  box(cafeGroup, "cafe_wall_menu_frame", mats.woodDark, 28.38, -61.02, 0.58, 1.6, 1.38, 1.12, false);
   addSign(
     cafeGroup,
     "cafe_wall_menu",
-    28.6,
-    -60.9,
+    28.07,
+    -61.02,
     1.81,
     "west",
-    1.6,
+    1.54,
     1.26,
     640,
     512,
@@ -1479,5 +1531,8 @@ export function createMeridianMarket(parent) {
   box(propsGroup, "market_pocket_compost_bin", mats.produceRoof, 32.0, -64.45, 0.72, 0.72, 0.95, 0);
   box(propsGroup, "market_pocket_recycle_bin", mats.tealMetal, 32.0, -63.55, 0.72, 0.72, 0.95, 0);
 
+  relief(root, mats.warmGlobe, shopLights);
+  relief(root, mats.woodWarm, counterBattens);
+  pave(pavingGroup, [mats.lanePaving, mats.terracePaving]);
   return { obstacles, globes: [...bollardGlobes, ...cafeGlobes] };
 }
