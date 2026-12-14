@@ -80,6 +80,16 @@ const MERIDIAN_BOTTOMS = [
   0x9b9280, // stone twill
 ];
 
+// Meridian-only neckwear accents: scarves and collars read against winter coats.
+const MERIDIAN_ACCENTS = [
+  0x8c3d34, // brick scarf
+  0xb88945, // ochre knit
+  0x3c6870, // deep teal
+  0x6a4a63, // plum
+  0xcfc2a6, // oat linen
+  0x2f4356, // slate blue
+];
+
 const GREENWAY_TOPS = [
   0x456b46, // moss green
   0xbc613f, // terracotta
@@ -678,6 +688,7 @@ export function createCrowd(parent, options = {}) {
     return arr[Math.floor(rng() * arr.length)];
   }
 
+  let garmentCount = 0;
   function createDistrictAgents(district, count) {
     const dData = DISTRICT_DATA[district];
     const plan = buildArchetypePlan(count, district);
@@ -775,6 +786,12 @@ export function createCrowd(parent, options = {}) {
               : 2 // side satchel
             : 0;
 
+      // Meridian-only clothing details, chosen from stable roster indices (no extra RNG draws).
+      const pilot = district === "meridian" && i % 3 === 0 && !isChild && !isJogger && archetype !== "sitter";
+      const yokeSlot = pilot ? garmentCount++ : -1;
+      const coatSlot = pilot && i % 2 === 0 ? garmentCount++ : -1;
+      const meridianCollar = pilot && propStyle === 0;
+
       const baseSpeed = isJogger
         ? 2.85 + rng() * 0.4
         : isChild
@@ -805,6 +822,9 @@ export function createCrowd(parent, options = {}) {
         scale,
         hairStyle,
         propStyle,
+        yokeSlot,
+        coatSlot,
+        meridianCollar,
         baseSpeed,
         speed: baseSpeed,
         strideLength,
@@ -919,10 +939,11 @@ export function createCrowd(parent, options = {}) {
     return mesh;
   }
 
+  // Extra torso instances add Meridian-only shoulder yokes and coat hems without a new draw call.
   const meshes = {
     heads: makeInstanced("crowd_heads", totalAgents),
     hair: makeInstanced("crowd_hair", totalAgents),
-    torsos: makeInstanced("crowd_torsos", totalAgents),
+    torsos: makeInstanced("crowd_torsos", totalAgents + garmentCount),
     pelvises: makeInstanced("crowd_pelvises", totalAgents),
     thighs: makeInstanced("crowd_thighs", totalAgents * 2),
     shins: makeInstanced("crowd_shins", totalAgents * 2),
@@ -963,8 +984,16 @@ export function createCrowd(parent, options = {}) {
     meshes.heads.setColorAt(i, _tmpColor.setHex(c.skin));
     meshes.hair.setColorAt(i, _tmpColor.setHex(c.hair));
     meshes.torsos.setColorAt(i, _tmpColor.setHex(c.top));
+    const { yokeSlot, coatSlot } = agents[i];
+    if (yokeSlot >= 0) meshes.torsos.setColorAt(totalAgents + yokeSlot, _tmpColor);
+    if (coatSlot >= 0) meshes.torsos.setColorAt(totalAgents + coatSlot, _tmpColor.multiplyScalar(0.82));
     meshes.pelvises.setColorAt(i, _tmpColor.setHex(c.bottom));
-    meshes.props.setColorAt(i, _tmpColor.setHex(c.prop));
+    meshes.props.setColorAt(
+      i,
+      _tmpColor.setHex(
+        agents[i].meridianCollar ? MERIDIAN_ACCENTS[yokeSlot % MERIDIAN_ACCENTS.length] : c.prop,
+      ),
+    );
 
     const lIdx = i * 2;
     const rIdx = lIdx + 1;
@@ -1966,6 +1995,7 @@ export function createCrowd(parent, options = {}) {
       const a = agents[i];
       const lIdx = i * 2;
       const rIdx = lIdx + 1;
+      const pilot = a.yokeSlot >= 0;
 
       if (!a.active || a.portalFade <= 0.005) {
         const theta = a.s / RADIUS;
@@ -1975,6 +2005,8 @@ export function createCrowd(parent, options = {}) {
         setHiddenMatrix(meshes.heads, i, px, py, pz);
         setHiddenMatrix(meshes.hair, i, px, py, pz);
         setHiddenMatrix(meshes.torsos, i, px, py, pz);
+        if (pilot) setHiddenMatrix(meshes.torsos, totalAgents + a.yokeSlot, px, py, pz);
+        if (a.coatSlot >= 0) setHiddenMatrix(meshes.torsos, totalAgents + a.coatSlot, px, py, pz);
         setHiddenMatrix(meshes.pelvises, i, px, py, pz);
         setHiddenMatrix(meshes.props, i, px, py, pz);
         setHiddenMatrix(meshes.thighs, lIdx, px, py, pz);
@@ -2053,21 +2085,79 @@ export function createCrowd(parent, options = {}) {
 
       const torsoCenterZ = pelvisZ + 0.30 * sc;
       const torsoCenterY = pelvisY - Math.sin(torsoLean) * 0.22 * sc;
-      setPartMatrix(meshes.torsos, i, 0, torsoCenterY, torsoCenterZ, torsoLean, 0, torsoTwist, 0.34 * sc, 0.21 * sc, 0.45 * sc);
+      const torsoWidth = pilot
+        ? 0.335 + (a.index % 4) * 0.012 + (a.coatSlot >= 0 ? 0.008 : 0)
+        : 0.34;
+      setPartMatrix(meshes.torsos, i, 0, torsoCenterY, torsoCenterZ, torsoLean, 0, torsoTwist, torsoWidth * sc, 0.21 * sc, 0.45 * sc);
+
+      // Meridian shoulder yokes and long-coat hems ride in the spare torso instances.
+      if (pilot) {
+        const yokeY = torsoCenterY - Math.sin(torsoLean) * 0.15 * sc;
+        const yokeZ = torsoCenterZ + Math.cos(torsoLean) * 0.15 * sc;
+        setPartMatrix(
+          meshes.torsos,
+          totalAgents + a.yokeSlot,
+          0,
+          yokeY,
+          yokeZ,
+          torsoLean,
+          0,
+          torsoTwist,
+          (torsoWidth + 0.06) * sc,
+          0.22 * sc,
+          0.11 * sc,
+        );
+      }
+      if (a.coatSlot >= 0) {
+        setPartMatrix(
+          meshes.torsos,
+          totalAgents + a.coatSlot,
+          0,
+          pelvisY,
+          pelvisZ - 0.10 * sc,
+          0,
+          0,
+          torsoTwist * 0.5,
+          (torsoWidth + 0.02) * sc,
+          0.25 * sc,
+          0.24 * sc,
+        );
+      }
 
       // Head & Hair/Hat
       const headZ = pelvisZ + 0.66 * sc;
       const headY = pelvisY - Math.sin(torsoLean) * 0.48 * sc;
       setPartMatrix(meshes.heads, i, 0, headY, headZ, headPitch, 0, headYaw + torsoTwist * 0.4, 0.20 * sc, 0.20 * sc, 0.22 * sc);
 
-      const hairW = a.hairStyle === 2 ? 0.31 : a.hairStyle === 1 ? 0.22 : 0.215;
-      const hairD = a.hairStyle === 2 ? 0.31 : a.hairStyle === 1 ? 0.22 : 0.215;
-      const hairH = a.hairStyle === 2 ? 0.055 : a.hairStyle === 1 ? 0.12 : a.hairStyle === 3 ? 0.06 : 0.09;
+      let hairW = a.hairStyle === 2 ? 0.31 : a.hairStyle === 1 ? 0.22 : 0.215;
+      let hairD = a.hairStyle === 2 ? 0.31 : a.hairStyle === 1 ? 0.22 : 0.215;
+      let hairH = a.hairStyle === 2 ? 0.055 : a.hairStyle === 1 ? 0.12 : a.hairStyle === 3 ? 0.06 : 0.09;
+      if (pilot) {
+        const trim = a.hairStyle === 2 ? 0.018 : (a.yokeSlot % 3) * 0.009;
+        hairW += trim;
+        hairD += trim;
+        if (a.hairStyle === 0) hairH += 0.01;
+      }
       const hairZ = headZ + (0.11 + hairH * 0.42) * sc;
-      setPartMatrix(meshes.hair, i, 0, headY, hairZ, headPitch, 0, headYaw + torsoTwist * 0.4, hairW * sc, hairD * sc, hairH * sc);
+      const hairY = headY + (pilot && a.hairStyle !== 2 ? -0.012 * sc : 0);
+      setPartMatrix(meshes.hair, i, 0, hairY, hairZ, headPitch, 0, headYaw + torsoTwist * 0.4, hairW * sc, hairD * sc, hairH * sc);
 
-      // Props (backpack / side satchel / hidden)
-      if (a.propStyle === 1) {
+      // Props (scarf / backpack / side satchel / hidden)
+      if (a.meridianCollar) {
+        setPartMatrix(
+          meshes.props,
+          i,
+          0,
+          torsoCenterY - Math.sin(torsoLean) * 0.205 * sc,
+          torsoCenterZ + Math.cos(torsoLean) * 0.205 * sc,
+          torsoLean,
+          0,
+          torsoTwist,
+          0.28 * sc,
+          0.20 * sc,
+          0.08 * sc,
+        );
+      } else if (a.propStyle === 1) {
         setPartMatrix(
           meshes.props,
           i,
@@ -2100,15 +2190,27 @@ export function createCrowd(parent, options = {}) {
       }
 
       // Legs (Left & Right)
-      const Lt = 0.37 * sc;
-      const Ls = 0.37 * sc;
+      const Lt = (pilot ? 0.413 : 0.37) * sc;
+      const Ls = Lt;
       const hipZ = pelvisZ - 0.03 * sc;
 
       for (let side = 0; side < 2; side++) {
         const slot = side === 0 ? lIdx : rIdx;
         const hipX = (side === 0 ? -0.095 : 0.095) * sc;
-        const tPitch = side === 0 ? leftThighPitch : rightThighPitch;
-        const sPitch = side === 0 ? leftShinPitch : rightShinPitch;
+        let tPitch = side === 0 ? leftThighPitch : rightThighPitch;
+        let sPitch = side === 0 ? leftShinPitch : rightShinPitch;
+        if (pilot) {
+          // Phase advances by distance. During stance the ankle travels back
+          // by exactly half a stride; the return arc lifts the other shoe.
+          const phase = (a.gaitPhase / TWO_PI + side * 0.5) % 1;
+          const reach = (Math.abs(phase - 0.5) - 0.25) * a.strideLength * gw * fade;
+          const lift = phase < 0.5 ? 0 : -Math.sin(phase * TWO_PI) * 0.09 * gw;
+          const drop = hipZ - (0.07 + lift) * sc;
+          const angle = Math.atan2(reach, drop);
+          const bend = Math.acos(Math.min(1, Math.hypot(reach, drop) / (2 * Lt)));
+          tPitch = angle + bend;
+          sPitch = angle - bend;
+        }
 
         const thighCY = pelvisY + 0.5 * Lt * Math.sin(tPitch);
         const thighCZ = hipZ - 0.5 * Lt * Math.cos(tPitch);
@@ -2116,14 +2218,13 @@ export function createCrowd(parent, options = {}) {
 
         const kneeY = pelvisY + Lt * Math.sin(tPitch);
         const kneeZ = hipZ - Lt * Math.cos(tPitch);
-        const shinCY = kneeY + 0.5 * Ls * Math.sin(sPitch);
-        const shinCZ = kneeZ - 0.5 * Ls * Math.cos(sPitch);
-        setPartMatrix(meshes.shins, slot, hipX, shinCY, shinCZ, sPitch, 0, 0, 0.10 * sc, 0.11 * sc, Ls);
-
         const ankleY = kneeY + Ls * Math.sin(sPitch);
         const ankleZ = kneeZ - Ls * Math.cos(sPitch);
         const footZ = Math.max(0.035 * sc, ankleZ - 0.035 * sc);
-        const footPitch = sit > 0.5 ? 0 : sPitch * 0.3;
+        const footPitch = pilot || sit > 0.5 ? 0 : sPitch * 0.3;
+        const shinCY = (kneeY + ankleY) / 2;
+        const shinCZ = (kneeZ + ankleZ) / 2;
+        setPartMatrix(meshes.shins, slot, hipX, shinCY, shinCZ, sPitch, 0, 0, 0.10 * sc, 0.11 * sc, Ls);
         setPartMatrix(meshes.feet, slot, hipX, ankleY + 0.045 * sc, footZ, footPitch, 0, 0, 0.11 * sc, 0.22 * sc, 0.07 * sc);
       }
 

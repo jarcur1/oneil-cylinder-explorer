@@ -6,6 +6,7 @@ import { createLibrary } from "./library.js";
 import { LIBRARY_LAYOUT } from "./library-layout.js";
 import { addMeridianPlaza } from "./meridian-plaza.js";
 import { pave, relief } from "./meridian-finishes.js";
+import { addMeridianGardens } from "./meridian-gardens.js";
 import {
   setSurfaceMatrix,
   addSurfaceBox,
@@ -298,26 +299,6 @@ export function createCityStreets(parent) {
       roughness: 0.96,
       metalness: 0.0,
     }),
-    treeTrunk: new THREE.MeshStandardMaterial({
-      color: 0x544131,
-      roughness: 0.88,
-      metalness: 0.04,
-    }),
-    treeCanopy: new THREE.MeshStandardMaterial({
-      color: 0x275330,
-      roughness: 0.76,
-      metalness: 0.0,
-    }),
-    treeCanopyAccent: new THREE.MeshStandardMaterial({
-      color: 0x386c42,
-      roughness: 0.78,
-      metalness: 0.0,
-    }),
-    flowerGold: new THREE.MeshStandardMaterial({
-      color: 0xc89938,
-      roughness: 0.8,
-      metalness: 0.0,
-    }),
 
     // Street Furniture & Lamps
     woodCedar: new THREE.MeshStandardMaterial({
@@ -350,10 +331,6 @@ export function createCityStreets(parent) {
 
   // Shared unit geometries and reusable matrix
   const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const unitCylinderGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 12).rotateX(
-    Math.PI / 2,
-  );
-  const unitSphereGeo = new THREE.SphereGeometry(0.5, 8, 8);
   const tempMatrix = new THREE.Matrix4();
 
   // Subgroups
@@ -385,8 +362,7 @@ export function createCityStreets(parent) {
   addSurfacePatch(pavingGroup, mats.curbStone, 6.5, -95, 1.2, 30, 0.052);
   addSurfacePatch(pavingGroup, mats.turf, -11.0, -95, 7.0, 28, 0.035);
   addSurfacePatch(pavingGroup, mats.turf, 11.0, -95, 7.0, 28, 0.035);
-  addSurfacePatch(pavingGroup, mats.flowerGold, -10.0, -95, 2.4, 20, 0.04);
-  addSurfacePatch(pavingGroup, mats.flowerGold, 10.0, -95, 2.4, 20, 0.04);
+  addSurfacePatch(pavingGroup, mats.turf, 16.75, -84, 4.5, 12, 0.035);
 
   // Transition Gateway Pylons at y = -81 (outside s[-5, 5])
   addSurfaceBox(
@@ -1488,7 +1464,7 @@ export function createCityStreets(parent) {
     { s: 7.2, y: -34 },
 
     // Plaza Margins
-    { s: -18.0, y: -18 },
+    { s: -18.0, y: -15.8 },
     { s: -18.0, y: 8 },
     { s: 18.0, y: -18 },
     { s: 18.0, y: 8 },
@@ -1518,6 +1494,14 @@ export function createCityStreets(parent) {
     // Transit Concourse
     { s: 28.0, y: 105 },
     { s: 42.0, y: 107 },
+
+    // Market garden and the two verges north of the Line 02 corridor.
+    { s: 12, y: -100 },
+    { s: 24, y: -94 },
+    { s: 15, y: -84 },
+    { s: 15.5, y: -73 },
+    { s: 15.5, y: -58 },
+    { s: 15, y: -32 },
   ];
 
   const treePlanterMesh = new THREE.InstancedMesh(
@@ -1530,22 +1514,6 @@ export function createCityStreets(parent) {
     mats.earthBed,
     treeLocations.length,
   );
-  const treeTrunkMesh = new THREE.InstancedMesh(
-    unitCylinderGeo,
-    mats.treeTrunk,
-    treeLocations.length,
-  );
-  const treeCanopyMesh = new THREE.InstancedMesh(
-    unitSphereGeo,
-    mats.treeCanopy,
-    treeLocations.length,
-  );
-  const treeCanopyAccentMesh = new THREE.InstancedMesh(
-    unitSphereGeo,
-    mats.treeCanopyAccent,
-    treeLocations.length,
-  );
-
   treeLocations.forEach((t, i) => {
     // Raised Planter Box
     setSurfaceMatrix(tempMatrix, t.s / RADIUS, t.y, 0, 1.6, 1.6, 0.5);
@@ -1554,18 +1522,6 @@ export function createCityStreets(parent) {
     // Planter soil bed
     setSurfaceMatrix(tempMatrix, t.s / RADIUS, t.y, 0.48, 1.45, 1.45, 0.08);
     treeEarthMesh.setMatrixAt(i, tempMatrix);
-
-    // Tree trunk
-    setSurfaceMatrix(tempMatrix, t.s / RADIUS, t.y, 0.5, 0.36, 0.36, 2.6);
-    treeTrunkMesh.setMatrixAt(i, tempMatrix);
-
-    // Lower canopy
-    setSurfaceMatrix(tempMatrix, t.s / RADIUS, t.y, 2.5, 2.8, 2.8, 2.6);
-    treeCanopyMesh.setMatrixAt(i, tempMatrix);
-
-    // Upper canopy
-    setSurfaceMatrix(tempMatrix, t.s / RADIUS, t.y, 3.8, 2.0, 2.0, 2.0);
-    treeCanopyAccentMesh.setMatrixAt(i, tempMatrix);
 
     obstacles.push({
       theta: t.s / RADIUS,
@@ -1587,15 +1543,8 @@ export function createCityStreets(parent) {
 
   treePlanterMesh.instanceMatrix.needsUpdate = true;
   treeEarthMesh.instanceMatrix.needsUpdate = true;
-  treeTrunkMesh.instanceMatrix.needsUpdate = true;
-  treeCanopyMesh.instanceMatrix.needsUpdate = true;
-  treeCanopyAccentMesh.instanceMatrix.needsUpdate = true;
-
-  furnitureGroup.add(treePlanterMesh);
-  furnitureGroup.add(treeEarthMesh);
-  furnitureGroup.add(treeTrunkMesh);
-  furnitureGroup.add(treeCanopyMesh);
-  furnitureGroup.add(treeCanopyAccentMesh);
+  furnitureGroup.add(treePlanterMesh, treeEarthMesh);
+  const advanceGardens = addMeridianGardens(furnitureGroup, treeLocations, balconies, mats.tealMetal);
 
   // --- Civic Lighting Columns ---
   const lampLocations = [
@@ -1671,10 +1620,11 @@ export function createCityStreets(parent) {
   function update(dt) {
     // Accumulate simulation deltas only: pause/zero-step never resets the pose.
     if (!Number.isFinite(dt) || dt <= 0) return;
+    advanceGardens(dt);
     ringMesh1.rotation.z += dt * 0.045;
     ringMesh2.rotation.z -= dt * 0.033;
   }
 
   pave(pavingGroup, [mats.streetPaving, mats.promenadePaving]);
-  return { obstacles, update, lampLocations };
+  return { obstacles, update, lampLocations, treeLocations };
 }

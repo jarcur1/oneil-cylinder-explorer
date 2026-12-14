@@ -25,7 +25,7 @@ const views = [
   ["greenway-control", [0, -475, 1.7], [0, -450, 2.5]],
   ["midtown-control", [0, -25, 1.7], [0, 10, 5]],
 ];
-if (process.argv.includes("--architecture")) {
+if (process.argv.includes("--architecture") || process.argv.includes("--gardens")) {
   views.push(
     ["dial", [-11, 440, 22], [0, 450, 0]],
     ["harvest", [22, 371, 1.7], [28, 373, 1.8]],
@@ -35,6 +35,16 @@ if (process.argv.includes("--architecture")) {
     ["tower-portal", [47, 466, 1.7], [48, 477, 4]],
     ["gate", [12, 438, 31], [48, 490, 51]],
     ["skywalk-rail", [-8, 520, 10.7], [18, 520, 10]],
+  );
+}
+if (process.argv.includes("--gardens")) {
+  views.push(
+    ["arrival-garden", [20, 359, 1.7], [16, 377, 3]],
+    ["market-verge", [21, 379, 1.6], [15, 385, 2.4]],
+    ["balcony-gardens", [26, 395, 7], [37, 407, 10]],
+    ["promenade", [1.5, 418, 1.7], [0, 445, 2.6]],
+    ["market-walkers", [19.7, 380.6, 1.35], [21, 382.65, 0.94]],
+    ["court-walkers", [-8, 445.7, 1.45], [-6.7, 443, 1.1]],
   );
 }
 const route = { s: 21, y: 365, yaw: 0, hour: 12, dt: 1 / 30, warmup: 30, samples: 120 };
