@@ -25,6 +25,18 @@ const views = [
   ["greenway-control", [0, -475, 1.7], [0, -450, 2.5]],
   ["midtown-control", [0, -25, 1.7], [0, 10, 5]],
 ];
+if (process.argv.includes("--architecture")) {
+  views.push(
+    ["dial", [-11, 440, 22], [0, 450, 0]],
+    ["harvest", [22, 371, 1.7], [28, 373, 1.8]],
+    ["axle", [22, 383, 1.7], [28, 385, 1.8]],
+    ["roastery", [22, 395, 1.7], [28, 397, 1.8]],
+    ["exchange", [67, 444, 2], [83, 448, 8]],
+    ["tower-portal", [47, 466, 1.7], [48, 477, 4]],
+    ["gate", [12, 438, 31], [48, 490, 51]],
+    ["skywalk-rail", [-8, 520, 10.7], [18, 520, 10]],
+  );
+}
 const route = { s: 21, y: 365, yaw: 0, hour: 12, dt: 1 / 30, warmup: 30, samples: 120 };
 const meridian = process.env.MERIDIAN_LIGHTING || "high";
 assert(["off", "performance", "high", "cinematic"].includes(meridian));

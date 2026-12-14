@@ -940,7 +940,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
   );
   const atmosphere = applyAtmosphere(scene, districtGroup, terrainMesh, obstacles);
   const meridianLighting = createMeridianLighting(
-    meridianGroup, options?.meridian, cityStreets, cityTower, meridianMarket,
+    meridianGroup, options?.meridian, cityStreets, cityTower, meridianMarket, obstacles,
   );
   const districtLighting = createDistrictLighting(
     scene,

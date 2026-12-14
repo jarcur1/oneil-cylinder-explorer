@@ -77,9 +77,11 @@ export function createDistrictLighting(worldRoot, initialOnline, meridian) {
   function patchMaterial(sourceMat, pilot) {
     if (!isSupportedLitMaterial(sourceMat)) return sourceMat;
     const clonedMaterials = pilot ? pilotMaterials : standardMaterials;
-    const cacheKey = pilot ? `${CACHE_KEY}|meridian-${meridian.preset}` : CACHE_KEY;
     let cloned = clonedMaterials.get(sourceMat);
     if (cloned) return cloned;
+    const glazing = pilot && meridian.preset !== "performance" && sourceMat.userData.meridianGlass;
+    const finish = Array.isArray(glazing) ? "panes" : glazing ? "glass" : "solid";
+    const cacheKey = pilot ? `${CACHE_KEY}|meridian-${meridian.preset}-${finish}` : CACHE_KEY;
 
     cloned = sourceMat.clone();
     if (sourceMat.userData?.nightGlow) {
@@ -120,7 +122,7 @@ export function createDistrictLighting(worldRoot, initialOnline, meridian) {
           "#include <lights_fragment_begin>",
           LIGHTS_FRAGMENT_BEGIN_PATCHED,
         );
-      if (pilot) meridian.patch(shader);
+      if (pilot) meridian.patch(shader, glazing);
     };
 
     cloned.customProgramCacheKey = function customProgramCacheKey() {

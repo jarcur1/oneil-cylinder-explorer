@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { MERIDIAN_PLACEMENT, RADIUS } from "./habitat.js";
+import { LENGTH, MERIDIAN_PLACEMENT, RADIUS } from "./habitat.js";
 import { surfacePos } from "./surface.js";
 
 // A square of unrolled deck in Meridian's authored coordinates. Each channel
@@ -167,12 +167,78 @@ const lightField = /* glsl */ `
 #endif
 `;
 
-export function createMeridianLighting(parent, quality, streets, tower, market) {
+// Low-frequency reflection probe: unwrap the actual obstacle footprints onto
+// the inner hull. No outdoor sky, per-pane cameras or extra scene renders.
+function bakeHull(obstacles) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 768;
+  const ctx = canvas.getContext("2d");
+  const circumference = Math.PI * 2 * RADIUS;
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.scale(canvas.width / circumference, -canvas.height / LENGTH);
+  ctx.fillStyle = "#77ac90";
+  ctx.fillRect(-circumference / 2, -LENGTH / 2, circumference, LENGTH);
+  for (const { theta, y, width, depth, base, height } of obstacles) {
+    if (height < 3 || base < 0 || width < 3 || depth < 3) continue;
+    const s = (theta - Math.round(theta / (2 * Math.PI)) * 2 * Math.PI) * RADIUS;
+    const h = Math.min(height, 80);
+    const left = s - width / 2;
+    function stamp(x) {
+      ctx.fillStyle = "#305061";
+      ctx.fillRect(x, y - depth / 2 - h * 0.35, width, depth + h * 0.35);
+      ctx.fillStyle = h > 12 ? "#e3d4b6" : "#a5b5ad";
+      ctx.fillRect(x, y - depth / 2, width, depth);
+    }
+    stamp(left);
+    if (left < -circumference / 2) stamp(left + circumference);
+    if (left + width > circumference / 2) stamp(left - circumference);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  return texture;
+}
+
+// Reflect the view ray to its next intersection with the pressure hull.
+// Axial rays see a dark endcap; grazing rays can pick up the central sunline.
+const glassField = /* glsl */ `
+  vec3 ray = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+  float aa = max(dot(ray.xz, ray.xz), 0.00001);
+  float bb = dot(ray.xz, vDistrictWorldPos.xz);
+  float cc = dot(vDistrictWorldPos.xz, vDistrictWorldPos.xz) - ${RADIUS * RADIUS}.0;
+  float t = (sqrt(max(0.0, bb * bb - aa * cc)) - bb) / aa;
+  vec3 hit = vDistrictWorldPos + ray * t;
+  vec2 hullUV = vec2(atan(hit.x, -hit.z) / (2.0 * PI), hit.y / ${LENGTH}.0) + 0.5;
+  vec2 dxHull = dFdx(hullUV);
+  vec2 dyHull = dFdy(hullUV);
+  dxHull.x -= round(dxHull.x);
+  dyHull.x -= round(dyHull.x);
+  vec3 hull = textureGrad(meridianHull, hullUV, dxHull, dyHull).rgb;
+  hull = mix(hull, vec3(0.035, 0.07, 0.11), smoothstep(0.46, 0.5, abs(hullUV.y - 0.5)));
+  vec3 closest = vDistrictWorldPos + ray * clamp(-bb / aa, 0.0, t);
+  hull += vec3(1.6, 1.35, 0.88) * (1.0 - smoothstep(1.0, 6.0, length(closest.xz)))
+    * (1.0 - smoothstep(0.44, 0.5, abs(closest.y) / ${LENGTH}.0));
+  float grazing = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
+  float pane = 1.0;
+  #ifdef MERIDIAN_PANES
+    vec2 cell = fract(vec2(vMapUv.x, 1.0 - vMapUv.y) * paneGrid.xy);
+    vec2 d = abs(cell - vec2(0.5, 0.465));
+    pane = (1.0 - smoothstep(paneGrid.z - 0.025, paneGrid.z, d.x))
+      * (1.0 - smoothstep(paneGrid.w - 0.025, paneGrid.w, d.y))
+      * smoothstep(0.02, 0.05, d.x) * (1.0 - abs(vAxial));
+  #endif
+  reflectedLight.indirectSpecular += hull * (0.23 + 0.52 * grazing * grazing)
+    * mix(vec3(1.0), vec3(0.065, 0.1, 0.17), meridianNight) * pane;
+`;
+
+export function createMeridianLighting(parent, quality, streets, tower, market, obstacles) {
   if (quality === "off") return null;
   const preset = Object.hasOwn(RESOLUTION, quality) ? quality : "high";
   const lamps = streets.lampLocations.map(({ s, y }) => [s, y, 4.275]);
   for (const [s, y, base, , , height] of market.globes) lamps.push([s, y, base + height / 2]);
   const deck = bakeDeck(RESOLUTION[preset], [streets, tower, market], lamps);
+  const hull = preset === "performance" ? null : bakeHull(obstacles);
   const night = { value: 0 };
   const bloom = preset === "performance" ? null : addLampBloom(parent, lamps, night);
   return {
@@ -189,7 +255,18 @@ export function createMeridianLighting(parent, quality, streets, tower, market) 
       night.value = lighting.nightGlow;
       if (bloom) bloom.visible = night.value > 0;
     },
-    patch(shader) {
+    patch(shader, glazing) {
+      if (hull && glazing) {
+        shader.uniforms.meridianHull = { value: hull };
+        let uniforms = "uniform sampler2D meridianHull;\n";
+        if (Array.isArray(glazing)) {
+          uniforms += "#define MERIDIAN_PANES\nuniform vec4 paneGrid;\n";
+          shader.uniforms.paneGrid = { value: new THREE.Vector4(...glazing) };
+        }
+        shader.fragmentShader = uniforms + shader.fragmentShader.replace(
+          "#include <lights_fragment_end>", `#include <lights_fragment_end>\n${glassField}`,
+        );
+      }
       shader.uniforms.meridianDeck = { value: deck };
       shader.uniforms.meridianNight = night;
       const defines = preset === "cinematic" ? "#define MERIDIAN_CINEMATIC\n" : "";
