@@ -9,7 +9,7 @@ const SOUTH = -120;
 const SPAN = 256;
 const RESOLUTION = { performance: 512, high: 1024, cinematic: 2048 };
 
-function bakeDeck(size, districts, lamps) {
+function bakeDeck(size, streets, tower, market, lamps) {
   const pixels = new Uint8Array(size * size * 4);
   const scale = size / SPAN;
   // Stamp a soft rounded rectangle. Use max rather than additive blending for
@@ -33,7 +33,7 @@ function bakeDeck(size, districts, lamps) {
       }
     }
   }
-  for (const district of districts) {
+  for (const district of [streets, tower, market]) {
     for (const { theta, y, width, depth, base = 0, height } of district.obstacles) {
       const s = theta * RADIUS;
       if (base <= 0.15 && height >= 0.2) {
@@ -44,6 +44,8 @@ function bakeDeck(size, districts, lamps) {
       }
     }
   }
+  // Soft shade beneath crowns supplements the fixed directional shadow.
+  for (const { s, y } of streets.treeLocations) stamp(3, s, y, 0.9, 0.9, 3.6, 0.9);
   // The armillary plinth is visual geometry, not a tower-sized collider.
   stamp(0, 12, -5, 4.6, 4.6, 1.7, 1);
   for (const [s, y, h] of lamps) {
@@ -237,7 +239,7 @@ export function createMeridianLighting(parent, quality, streets, tower, market, 
   const preset = Object.hasOwn(RESOLUTION, quality) ? quality : "high";
   const lamps = streets.lampLocations.map(({ s, y }) => [s, y, 4.275]);
   for (const [s, y, base, , , height] of market.globes) lamps.push([s, y, base + height / 2]);
-  const deck = bakeDeck(RESOLUTION[preset], [streets, tower, market], lamps);
+  const deck = bakeDeck(RESOLUTION[preset], streets, tower, market, lamps);
   const hull = preset === "performance" ? null : bakeHull(obstacles);
   const night = { value: 0 };
   const bloom = preset === "performance" ? null : addLampBloom(parent, lamps, night);
