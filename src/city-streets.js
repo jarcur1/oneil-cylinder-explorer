@@ -5,6 +5,8 @@ import { attachFacadeNightGlow, tagNightSign } from "./atmosphere.js";
 import { createLibrary } from "./library.js";
 import { LIBRARY_LAYOUT } from "./library-layout.js";
 import { addMeridianPlaza } from "./meridian-plaza.js";
+import { pave, relief } from "./meridian-finishes.js";
+import { addMeridianGardens } from "./meridian-gardens.js";
 import {
   setSurfaceMatrix,
   addSurfaceBox,
@@ -15,6 +17,26 @@ import {
 } from "./surface.js";
 
 const addLitSurfaceSign = (...args) => tagNightSign(addSurfaceSign(...args));
+
+function addFascia(parent, s, y, h, facing, title, width) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 80;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#123534";
+  ctx.fillRect(0, 0, 1024, 80);
+  ctx.strokeStyle = "#d9b668";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, 1016, 72);
+  ctx.font = "bold 48px system-ui";
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#fff1cf";
+  ctx.fillText(title, 512, 57, 970);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  tagNightSign(addOrientedPanel(parent, new THREE.MeshBasicMaterial({ map }),
+    surfacePos(s / RADIUS, y, h), facing, width, width * 80 / 1024));
+}
 
 // Flush architectural displays are painted once, then lit with the building.
 // Shared within each frontage type; these are not doors or playable interiors.
@@ -111,9 +133,10 @@ function createStreetDisplayMaterial(style) {
  * for Meridian Civic District.
  *
  * @param {THREE.Object3D} parent
- * @returns {{ obstacles: Array<{ theta: number, y: number, width: number, depth: number, height: number, base: number }>, update: (dt: number) => void }}
+ * @param {boolean} [performanceMode] Simplify garden geometry without changing the paths.
+ * @returns {{ obstacles: Array<{ theta: number, y: number, width: number, depth: number, height: number, base: number }>, update: (dt: number) => void, lampLocations: Array, treeLocations: Array }}
  */
-export function createCityStreets(parent) {
+export function createCityStreets(parent, performanceMode = false) {
   const districtGroup = new THREE.Group();
   districtGroup.name = "cityStreets";
   parent.add(districtGroup);
@@ -277,26 +300,6 @@ export function createCityStreets(parent) {
       roughness: 0.96,
       metalness: 0.0,
     }),
-    treeTrunk: new THREE.MeshStandardMaterial({
-      color: 0x544131,
-      roughness: 0.88,
-      metalness: 0.04,
-    }),
-    treeCanopy: new THREE.MeshStandardMaterial({
-      color: 0x275330,
-      roughness: 0.76,
-      metalness: 0.0,
-    }),
-    treeCanopyAccent: new THREE.MeshStandardMaterial({
-      color: 0x386c42,
-      roughness: 0.78,
-      metalness: 0.0,
-    }),
-    flowerGold: new THREE.MeshStandardMaterial({
-      color: 0xc89938,
-      roughness: 0.8,
-      metalness: 0.0,
-    }),
 
     // Street Furniture & Lamps
     woodCedar: new THREE.MeshStandardMaterial({
@@ -312,6 +315,12 @@ export function createCityStreets(parent) {
       metalness: 0.1,
     }),
   };
+  // Atlas columns, rows and pane half-extents in a single cell.
+  mats.libraryFacade.userData.meridianGlass = [8, 8, 0.31, 0.335];
+  mats.housingEastFacade.userData.meridianGlass = [7, 8, 0.31, 0.295];
+  mats.lanternFacade.userData.meridianGlass = [7, 8, 0.31, 0.295];
+  mats.commercialFacade.userData.meridianGlass = [7, 8, 0.31, 0.295];
+  mats.lanternGlass.userData.meridianGlass = true;
   mats.lanternGlass.userData.nightGlow = {
     baseEmissiveIntensity: 0,
     nightEmissiveIntensity: 0.48,
@@ -323,10 +332,6 @@ export function createCityStreets(parent) {
 
   // Shared unit geometries and reusable matrix
   const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const unitCylinderGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 12).rotateX(
-    Math.PI / 2,
-  );
-  const unitSphereGeo = new THREE.SphereGeometry(0.5, 8, 8);
   const tempMatrix = new THREE.Matrix4();
 
   // Subgroups
@@ -358,8 +363,7 @@ export function createCityStreets(parent) {
   addSurfacePatch(pavingGroup, mats.curbStone, 6.5, -95, 1.2, 30, 0.052);
   addSurfacePatch(pavingGroup, mats.turf, -11.0, -95, 7.0, 28, 0.035);
   addSurfacePatch(pavingGroup, mats.turf, 11.0, -95, 7.0, 28, 0.035);
-  addSurfacePatch(pavingGroup, mats.flowerGold, -10.0, -95, 2.4, 20, 0.04);
-  addSurfacePatch(pavingGroup, mats.flowerGold, 10.0, -95, 2.4, 20, 0.04);
+  addSurfacePatch(pavingGroup, mats.turf, 16.75, -84, 4.5, 12, 0.035);
 
   // Transition Gateway Pylons at y = -81 (outside s[-5, 5])
   addSurfaceBox(
@@ -505,6 +509,24 @@ export function createCityStreets(parent) {
   addCivicBlock(libGroup, mats.canopyGlass, -21.8, -20, 2.2, 11.2, 0.15, 4.6);
   addSurfaceBox(libGroup, mats.bronzeMetal, -20.6, -24, 0.5, 0.5, 4.2, 0);
   addSurfaceBox(libGroup, mats.bronzeMetal, -20.6, -16, 0.5, 0.5, 4.2, 0);
+  addFascia(libGroup, -20.4, -20, 4.41, "east", "CIVIC LIBRARY   /   PUBLIC READING ROOM", 7.6);
+  addSurfacePatch(pavingGroup, mats.streetPaving, -20.5, -20, 5, 7.5, 0.05);
+  const portico = [[-20.48, -20, 0.09, 12, 0.09, 4.44]];
+  for (const y of [-24, -16]) {
+    for (const z of [0.18, 0.42, 3.7, 4.04]) portico.push([-20.6, y, 0.58, 0.58, 0.1, z]);
+    for (const offset of [-0.16, 0, 0.16]) portico.push([-20.34, y + offset, 0.04, 0.04, 3.17, 0.52]);
+  }
+  for (let i = -9; i <= 9; i++) portico.push([-21.8, -20 + i * 0.6, 2.48, 0.08, 0.12, 4.09]);
+  relief(libGroup, mats.brassAccent, portico);
+  const archiveFins = [];
+  for (let i = 0; i <= 8; i++) {
+    archiveFins.push([-22.91, -35 + i * 3.75, 0.32, 0.24, 17.4, 5.2]);
+    archiveFins.push([-47 + i * 3, -4.92, 0.22, 0.36, 17.4, 5.2]);
+  }
+  relief(libGroup, mats.limestone, archiveFins);
+  relief(libGroup, new THREE.MeshStandardMaterial({
+    color: 0xffe5ae, emissive: 0xffc875, emissiveIntensity: 1.25,
+  }), [[-21.1, -20, 0.14, 7.2, 0.05, 4.03], [-22.6, -20, 0.14, 7.2, 0.05, 4.03]]);
   obstacles.push({
     theta: -20.6 / RADIUS,
     y: -24,
@@ -876,6 +898,34 @@ export function createCityStreets(parent) {
     roughness: 0.36,
     metalness: 0.12,
   });
+  lobbyGlass.userData.meridianGlass = true;
+  const balconies = [];
+  const balusters = [];
+  for (const [west, y, depth, base, height] of [
+    [37, -49, 24, 0.5, 18.5], [37.5, -49, 23, 19.6, 20.4],
+    [37.5, -50, 20, 40.7, 19.3], [40.5, -51, 17, 60.7, 18.3],
+    [40.5, -49.5, 14, 79.7, 18.3],
+  ]) {
+    for (let floor = 2; floor < 8; floor += 2) {
+      const z = base + floor * height / 8;
+      for (const side of [-1, 1]) {
+        const cy = y + side * depth * 2 / 7;
+        const length = depth * 2 / 7;
+        balconies.push([west - 0.42, cy, 0.94, length, 0.16, z - 0.16]);
+        balusters.push([west - 0.85, cy, 0.09, length, 0.08, z + 0.77]);
+        for (let j = -4; j <= 4; j++) {
+          balusters.push([west - 0.85, cy + j * (length - 0.1) / 8, 0.06, 0.06, 0.77, z]);
+        }
+      }
+    }
+  }
+  relief(hEastGroup, mats.limestone, balconies);
+  relief(hEastGroup, mats.tealMetal, balusters);
+  relief(frontage, mats.brassAccent, [
+    [34.6, -49, 0.09, 7, 0.065, 3.73],
+    [37.1, -49, 0.14, 7.2, 0.12, 3.18],
+    ...[-52.58, -45.42].map(y => [36.98, y, 0.1, 0.1, 2.68, 0.5]),
+  ]);
   lobbyGlass.userData.nightGlow = {
     baseEmissiveIntensity: 0,
     nightEmissiveIntensity: 0.8,
@@ -990,6 +1040,15 @@ export function createCityStreets(parent) {
     height: 0.35,
     base: 3.5,
   });
+  const exchangeBlades = [];
+  for (let i = 0; i <= 7; i++) {
+    const y = -21 + i * 4;
+    exchangeBlades.push([82.84, y, 0.5, 0.19, 16.9, 4.1]);
+    exchangeBlades.push([83 + i * 22 / 7, -21.1, 0.22, 0.42, 44.4, 0.6]);
+  }
+  for (let i = -5; i <= 5; i++) exchangeBlades.push([81.8, -7 + i * 0.7, 2.4, 0.08, 0.14, 3.38]);
+  relief(commGroup, mats.brassAccent, exchangeBlades);
+  relief(commGroup, mats.tealMetal, [5.62, 10.75, 15.88, 20.9].map(z => [82.9, -7, 0.56, 28, 0.18, z]));
   // The Exchange has a recessed-looking bronze entrance between its two
   // street displays. The solid podium behind it remains closed.
   addCivicBlock(commGroup, mats.tealMetal, 83, -7, 0.24, 3.4, 3.35);
@@ -997,14 +1056,7 @@ export function createCityStreets(parent) {
     addCivicBlock(commGroup, mats.brassAccent, 82.85, y, 0.13, 0.13, 3.35);
   }
   addCivicBlock(commGroup, mats.brassAccent, 82.82, -7, 0.15, 3.4, 0.13, 2.45);
-  addLitSurfaceSign(
-    commGroup,
-    "MERIDIAN COMMERCIAL EXCHANGE\nTRADING FLOOR · BADGE REQUIRED",
-    81.5,
-    -7,
-    4.8,
-    3.9,
-  );
+  addFascia(commGroup, 80.57, -7, 3.69, "west", "MERIDIAN EXCHANGE   /   BADGE REQUIRED", 7.8);
   obstacles.push({
     theta: 94 / RADIUS,
     y: -7,
@@ -1082,12 +1134,27 @@ export function createCityStreets(parent) {
   addCivicBlock(monumentsGroup, mats.limestone, 12, -5, 2.4, 2.4, 1.8, 1.5);
   addCivicBlock(monumentsGroup, mats.brassAccent, 12, -5, 2.6, 2.6, 0.3, 3.3);
 
+  relief(monumentsGroup, mats.tealMetal, [
+    [12, -5, 4.42, 4.42, 0.12, 0.7],
+    [12, -5, 3.72, 3.72, 0.14, 1.46],
+    [12, -5, 2.72, 2.72, 0.17, 3.14],
+    [12, -5, 0.24, 0.24, 2.85, 3.6],
+  ]);
+  const reeds = [];
+  for (let i = -4; i <= 4; i++) {
+    for (const side of [-1, 1]) {
+      reeds.push([12 + i * 0.25, -5 + side * 1.2, 0.085, 0.12, 1.54, 1.6],
+        [12 + side * 1.2, -5 + i * 0.25, 0.12, 0.085, 1.54, 1.6]);
+    }
+  }
+  relief(monumentsGroup, mats.brassAccent, reeds);
+
   // Sculptural celestial sphere and rings
   const sphereMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.75, 16, 16),
+    new THREE.SphereGeometry(0.75, 32, 20),
     mats.brassAccent,
   );
-  setSurfaceMatrix(tempMatrix, 12 / RADIUS, -5, 3.8, 1.5, 1.5, 1.5);
+  setSurfaceMatrix(tempMatrix, 12 / RADIUS, -5, 4.3, 1.5, 1.5, 1.5);
   sphereMesh.applyMatrix4(tempMatrix);
   monumentsGroup.add(sphereMesh);
 
@@ -1098,20 +1165,30 @@ export function createCityStreets(parent) {
     setSurfaceMatrix(tempMatrix, 12 / RADIUS, -5, 4.55, 1, 1, 1),
   );
   const ringMesh1 = new THREE.Mesh(
-    new THREE.TorusGeometry(1.4, 0.08, 8, 24),
+    new THREE.TorusGeometry(1.4, 0.08, 8, 64),
     mats.tealMetal,
   );
   ringMesh1.name = "cityArmillaryRingTeal";
-  ringMesh1.rotation.set(Math.PI / 4, 0, 0);
+  // Precess around the mast at fixed inclinations, clear of the plinth.
+  ringMesh1.rotation.set(Math.PI / 4, 0, 0, "ZXY");
   ringGroup.add(ringMesh1);
 
   const ringMesh2 = new THREE.Mesh(
-    new THREE.TorusGeometry(1.7, 0.08, 8, 24),
+    new THREE.TorusGeometry(1.7, 0.08, 8, 64),
     mats.brassAccent,
   );
   ringMesh2.name = "cityArmillaryRingBrass";
-  ringMesh2.rotation.set(-Math.PI / 4, Math.PI / 3, 0);
+  ringMesh2.rotation.set(-Math.PI / 4, 0, Math.PI / 3, "ZXY");
   ringGroup.add(ringMesh2);
+  const markers = new THREE.InstancedMesh(new THREE.BoxGeometry(), mats.brassAccent, 48);
+  const tick = new THREE.Vector3();
+  for (let i = 0; i < markers.count; i++) {
+    const a = i * Math.PI / 24;
+    tempMatrix.makeRotationZ(a).scale(tick.set(i % 4 ? 0.2 : 0.34, 0.05, 0.07));
+    tempMatrix.setPosition(1.4 * Math.cos(a), 1.4 * Math.sin(a), 0);
+    markers.setMatrixAt(i, tempMatrix);
+  }
+  ringMesh1.add(markers);
   monumentsGroup.add(ringGroup);
 
   addSurfaceBox(monumentsGroup, mats.brassAccent, 12, -5, 0.3, 0.3, 1.2, 6.4);
@@ -1388,7 +1465,7 @@ export function createCityStreets(parent) {
     { s: 7.2, y: -34 },
 
     // Plaza Margins
-    { s: -18.0, y: -18 },
+    { s: -18.0, y: -15.8 },
     { s: -18.0, y: 8 },
     { s: 18.0, y: -18 },
     { s: 18.0, y: 8 },
@@ -1418,6 +1495,14 @@ export function createCityStreets(parent) {
     // Transit Concourse
     { s: 28.0, y: 105 },
     { s: 42.0, y: 107 },
+
+    // Market garden and the two verges north of the Line 02 corridor.
+    { s: 12, y: -100 },
+    { s: 24, y: -94 },
+    { s: 15, y: -84 },
+    { s: 15.5, y: -73 },
+    { s: 15.5, y: -58 },
+    { s: 15, y: -32 },
   ];
 
   const treePlanterMesh = new THREE.InstancedMesh(
@@ -1430,22 +1515,6 @@ export function createCityStreets(parent) {
     mats.earthBed,
     treeLocations.length,
   );
-  const treeTrunkMesh = new THREE.InstancedMesh(
-    unitCylinderGeo,
-    mats.treeTrunk,
-    treeLocations.length,
-  );
-  const treeCanopyMesh = new THREE.InstancedMesh(
-    unitSphereGeo,
-    mats.treeCanopy,
-    treeLocations.length,
-  );
-  const treeCanopyAccentMesh = new THREE.InstancedMesh(
-    unitSphereGeo,
-    mats.treeCanopyAccent,
-    treeLocations.length,
-  );
-
   treeLocations.forEach((t, i) => {
     // Raised Planter Box
     setSurfaceMatrix(tempMatrix, t.s / RADIUS, t.y, 0, 1.6, 1.6, 0.5);
@@ -1454,18 +1523,6 @@ export function createCityStreets(parent) {
     // Planter soil bed
     setSurfaceMatrix(tempMatrix, t.s / RADIUS, t.y, 0.48, 1.45, 1.45, 0.08);
     treeEarthMesh.setMatrixAt(i, tempMatrix);
-
-    // Tree trunk
-    setSurfaceMatrix(tempMatrix, t.s / RADIUS, t.y, 0.5, 0.36, 0.36, 2.6);
-    treeTrunkMesh.setMatrixAt(i, tempMatrix);
-
-    // Lower canopy
-    setSurfaceMatrix(tempMatrix, t.s / RADIUS, t.y, 2.5, 2.8, 2.8, 2.6);
-    treeCanopyMesh.setMatrixAt(i, tempMatrix);
-
-    // Upper canopy
-    setSurfaceMatrix(tempMatrix, t.s / RADIUS, t.y, 3.8, 2.0, 2.0, 2.0);
-    treeCanopyAccentMesh.setMatrixAt(i, tempMatrix);
 
     obstacles.push({
       theta: t.s / RADIUS,
@@ -1487,15 +1544,8 @@ export function createCityStreets(parent) {
 
   treePlanterMesh.instanceMatrix.needsUpdate = true;
   treeEarthMesh.instanceMatrix.needsUpdate = true;
-  treeTrunkMesh.instanceMatrix.needsUpdate = true;
-  treeCanopyMesh.instanceMatrix.needsUpdate = true;
-  treeCanopyAccentMesh.instanceMatrix.needsUpdate = true;
-
-  furnitureGroup.add(treePlanterMesh);
-  furnitureGroup.add(treeEarthMesh);
-  furnitureGroup.add(treeTrunkMesh);
-  furnitureGroup.add(treeCanopyMesh);
-  furnitureGroup.add(treeCanopyAccentMesh);
+  furnitureGroup.add(treePlanterMesh, treeEarthMesh);
+  const advanceGardens = addMeridianGardens(furnitureGroup, treeLocations, balconies, mats.tealMetal, performanceMode);
 
   // --- Civic Lighting Columns ---
   const lampLocations = [
@@ -1571,11 +1621,11 @@ export function createCityStreets(parent) {
   function update(dt) {
     // Accumulate simulation deltas only: pause/zero-step never resets the pose.
     if (!Number.isFinite(dt) || dt <= 0) return;
+    advanceGardens(dt);
     ringMesh1.rotation.z += dt * 0.045;
-    ringMesh1.rotation.y += dt * 0.025;
     ringMesh2.rotation.z -= dt * 0.033;
-    ringMesh2.rotation.x += dt * 0.02;
   }
 
-  return { obstacles, update };
+  pave(pavingGroup, [mats.streetPaving, mats.promenadePaving]);
+  return { obstacles, update, lampLocations, treeLocations };
 }

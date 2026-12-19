@@ -16,6 +16,7 @@ import { createDelivery } from "./delivery.js";
 import { applyAtmosphere } from "./atmosphere.js";
 import { createDayClock, lightingAt } from "./day-clock.js";
 import { createDistrictLighting } from "./district-lighting.js";
+import { createMeridianLighting } from "./meridian-lighting.js";
 import { createCityStreets } from "./city-streets.js";
 import { createCityTower } from "./city-tower.js";
 import { createMeridianMarket } from "./meridian-market.js";
@@ -890,7 +891,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
   const village = createVillage(greenwayGroup);
   const farm = createFarm(greenwayGroup);
   const delivery = createDelivery(districtGroup, camera, saved.deliveryPhase, saved.supplyPhase, saved.plantingPhase);
-  const cityStreets = createCityStreets(meridianGroup);
+  const cityStreets = createCityStreets(meridianGroup, options?.meridian === "performance");
   const cityTower = createCityTower(meridianGroup);
   const meridianMarket = createMeridianMarket(meridianGroup);
   const maintenance = createMaintenance(districtGroup, saved.maintenancePhase);
@@ -938,9 +939,13 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     },
   );
   const atmosphere = applyAtmosphere(scene, districtGroup, terrainMesh, obstacles);
+  const meridianLighting = createMeridianLighting(
+    meridianGroup, options?.meridian, cityStreets, cityTower, meridianMarket, obstacles,
+  );
   const districtLighting = createDistrictLighting(
     scene,
     sunline.getDistrictStatus().online,
+    meridianLighting,
   );
 
   const nightGlowMaterials = [];
@@ -992,6 +997,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     if (!force && plateau !== null && plateau === lastLightingPlateau) return;
     lastLightingPlateau = plateau;
     atmosphere.applyLighting(lighting);
+    meridianLighting?.applyLighting(lighting);
     sunline.setLighting(lighting);
     const glow = lighting.nightGlow;
     for (let i = 0; i < nightGlowMaterials.length; i++) {

@@ -182,7 +182,10 @@ try {
     hoursPerSecond: DEFAULT_CLOCK_RATE,
   });
   let clockRunning = true;
-  const world = createWorld(scene, camera, saved, { clock: dayClock });
+  const world = createWorld(scene, camera, saved, {
+    clock: dayClock,
+    meridian: new URLSearchParams(location.search).get("meridian"),
+  });
   const drone = createSurveyDrone(droneCamera, world.obstacles);
   const droneState = {};
   let flyingDrone = false;

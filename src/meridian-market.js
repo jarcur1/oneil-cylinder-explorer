@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RADIUS } from "./habitat.js";
+import { pave, relief } from "./meridian-finishes.js";
 import { addCivicBlock, addCivicSolid } from "./civic-primitives.js";
 import {
   addOrientedPanel,
@@ -19,6 +20,10 @@ const UNIT_SPHERE = new THREE.SphereGeometry(0.5, 8, 8);
 const UNIT_WHEEL = new THREE.TorusGeometry(0.43, 0.07, 8, 18).rotateY(
   Math.PI / 2,
 );
+// Low-poly planting primitives keep the pocket beds lush without new draws per leaf.
+const UNIT_LEAF = new THREE.SphereGeometry(0.5, 6, 4);
+const UNIT_BLADE = new THREE.ConeGeometry(0.5, 1, 5)
+  .rotateX(Math.PI / 2);
 const TEMP_MATRIX = new THREE.Matrix4();
 
 function createCanvasMaterial(
@@ -134,6 +139,26 @@ function drawInfoBoard(
   });
 }
 
+function drawTransitBlade(ctx, w, h, lines) {
+  ctx.fillStyle = "#163839";
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = "#dec27d";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(6, 6, w - 12, h - 12);
+  ctx.fillStyle = "#f7eed8";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  lines.forEach((line, index) => {
+    ctx.font = index === 0 ? "700 46px system-ui" : "600 42px system-ui";
+    ctx.fillText(
+      line,
+      w / 2,
+      (h * (index + 1)) / (lines.length + 1),
+      w - 52,
+    );
+  });
+}
+
 function drawBackWallGraphic(ctx, w, h, kind) {
   ctx.fillStyle = kind === "repair" ? "#263238" : kind === "cafe" ? "#2d1f1d" : "#243b30";
   ctx.fillRect(0, 0, w, h);
@@ -144,7 +169,7 @@ function drawBackWallGraphic(ctx, w, h, kind) {
   if (kind === "produce") {
     // Painted orchard crate shelves & market awning stripes behind the counter
     for (let shelf = 0; shelf < 3; shelf++) {
-      const sy = 70 + shelf * 70;
+      const sy = 40 + shelf * 70;
       ctx.fillStyle = "#5c422a";
       ctx.fillRect(28, sy + 42, w - 56, 10);
       const colors = ["#c84b31", "#e5a93c", "#5b8c4a", "#d96b38"];
@@ -152,9 +177,13 @@ function drawBackWallGraphic(ctx, w, h, kind) {
         ctx.fillStyle = "#7a5837";
         ctx.fillRect(40 + col * 74, sy + 12, 60, 30);
         ctx.fillStyle = colors[(shelf + col) % colors.length];
-        ctx.beginPath();
-        ctx.arc(70 + col * 74, sy + 12, 14, Math.PI, 0);
-        ctx.fill();
+        for (let fruit = -2; fruit <= 2; fruit++) {
+          ctx.beginPath();
+          ctx.arc(70 + col * 74 + fruit * 10, sy + 11 + Math.abs(fruit) * 2, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#ecd7ab";
+        ctx.fillRect(59 + col * 74, sy + 23, 22, 9);
       }
     }
     return;
@@ -214,7 +243,13 @@ function drawBackWallGraphic(ctx, w, h, kind) {
   }
   ctx.fillStyle = "#efe5cf";
   for (let i = 0; i < 6; i++) {
-    ctx.fillRect(52 + i * 70, 152, 28, 30);
+    const x = 52 + i * 70;
+    ctx.fillRect(x, 152, 28, 30);
+    ctx.strokeStyle = "#efe5cf";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(x + 28, 165, 9, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
   }
 }
 
@@ -429,6 +464,12 @@ export function createMeridianMarket(parent) {
       roughness: 0.25,
       metalness: 0.05,
     }),
+    // Neutral base for instanced painted props, tinted per instance.
+    paintedProp: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.62,
+      metalness: 0.18,
+    }),
   };
 
   function pushObstacle(name, s, y, width, depth, height, base = 0) {
@@ -475,6 +516,9 @@ export function createMeridianMarket(parent) {
     return mesh;
   }
 
+  // Keep each stall independently cullable. Only opaque, static pieces share
+  // a draw; the pastry case still needs its own transparent sort position.
+  const fittings = new Map();
   function box(
     group,
     name,
@@ -487,10 +531,15 @@ export function createMeridianMarket(parent) {
     base = 0,
     collidable = true,
   ) {
-    const mesh = addSurfaceBox(group, material, s, y, width, depth, height, base);
-    mesh.name = name;
     if (collidable) pushObstacle(name, s, y, width, depth, height, base);
-    return mesh;
+    if (material.transparent) {
+      addSurfaceBox(group, material, s, y, width, depth, height, base).name = name;
+      return;
+    }
+    if (!fittings.has(group)) fittings.set(group, new Map());
+    const batches = fittings.get(group);
+    if (!batches.has(material)) batches.set(material, { name, parts: [] });
+    batches.get(material).parts.push([s, y, base, width, depth, height]);
   }
 
   function addSign(
@@ -520,18 +569,35 @@ export function createMeridianMarket(parent) {
     return mesh;
   }
 
-  function addInstanced(group, name, geometry, material, placements) {
+  function addInstanced(
+    group,
+    name,
+    geometry,
+    material,
+    placements,
+    tinted = false,
+  ) {
     const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
     mesh.name = name;
+    const tint = tinted ? new THREE.Color() : null;
     for (let i = 0; i < placements.length; i++) {
       const [s, y, base, width, depth, height] = placements[i];
       setSurfaceMatrix(TEMP_MATRIX, s / RADIUS, y, base, width, depth, height);
       mesh.setMatrixAt(i, TEMP_MATRIX);
+      if (tint) mesh.setColorAt(i, tint.set(placements[i][6]));
     }
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     group.add(mesh);
     return mesh;
   }
+
+  // Shared detail arrays: all small painted props batch into one instanced draw,
+  // and every pocket-bed leaf, bloom and blade batches into three.
+  const paintedProps = [];
+  const pocketLeaves = [];
+  const pocketBlooms = [];
+  const pocketBlades = [];
 
   // ==========================================
   // 1. PAVING & PEDESTRIAN MARKINGS (s=19..35.5, y=-90..-53)
@@ -672,6 +738,11 @@ export function createMeridianMarket(parent) {
   for (const crossS of [19.8, 20.6, 21.4, 22.2]) {
     paverInlays.push([crossS, -53.35, 0.053, 0.48, 0.85, 0.005]);
   }
+  // Freshly relaid pavers and a loose stack mark the maintenance patch mid-lane.
+  paverInlays.push(
+    [22.35, -62.05, 0.054, 0.5, 0.32, 0.006],
+    [22.0, -61.7, 0.054, 0.36, 0.24, 0.006],
+  );
   addInstanced(
     pavingGroup,
     "meridian_market_paver_inlays",
@@ -688,6 +759,8 @@ export function createMeridianMarket(parent) {
     5.4,
     0.005,
   ]);
+  // Warm mortar bed for the same cured patch, kept at the aisle edge.
+  thresholdStrips.push([22.55, -60.8, 0.054, 0.7, 1.05, 0.006]);
   addInstanced(
     pavingGroup,
     "meridian_market_shop_thresholds",
@@ -700,6 +773,8 @@ export function createMeridianMarket(parent) {
   // 2. SHARED SHOP SHELL BUILDER
   // Low single-story pavilions inside s=27..35, y=-90..-53 (west of Lantern Court s>=36)
   // ==========================================
+  const shopLights = [];
+  const counterBattens = [];
   function buildStorefrontShell(
     group,
     prefix,
@@ -786,20 +861,57 @@ export function createMeridianMarket(parent) {
     );
 
     // West wall display alcove graphic behind the walk-up counter
-    addSign(
+    const displayWidth = Math.min(4.2, counterDepth - 0.4);
+    const display = addSign(
       group,
       `${prefix}_backwall_display`,
       28.67,
       counterY,
       1.82,
       "west",
-      Math.min(4.2, counterDepth - 0.4),
+      displayWidth,
       1.55,
       512,
       256,
-      (ctx, cw, ch) => drawBackWallGraphic(ctx, cw, ch, graphicKind),
+      (ctx, cw, ch) => {
+        drawBackWallGraphic(ctx, cw, ch, graphicKind);
+        const glow = ctx.createLinearGradient(0, 0, 0, ch);
+        glow.addColorStop(0, "rgba(255,198,101,.68)");
+        glow.addColorStop(0.42, "rgba(245,151,57,.12)");
+        glow.addColorStop(1, "rgba(15,9,12,.42)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, cw, ch);
+      },
       { unlit: false, offset: true, roughness: 0.72, metalness: 0.08 },
     );
+
+    // The opaque back wall remains closed. Deep returns, lit soffits and
+    // foreground shelving give the counter parallax without a false doorway.
+    display.material.emissiveMap = display.material.map;
+    display.material.emissive.setHex(0xffddae);
+    display.material.userData.nightGlow = { baseEmissiveIntensity: 0.35, nightEmissiveIntensity: 1.6 };
+    const returns = [[28.37, counterY, 0.66, displayWidth + 0.16, 0.08, 2.59]];
+    for (const side of [-1, 1]) {
+      returns.push([28.4, counterY + side * (displayWidth / 2 + 0.04), 0.6, 0.1, 1.63, 0.96]);
+    }
+    if (graphicKind === "repair") {
+      for (let i = -2; i <= 2; i++) returns.push([27.42, y + 1.6 * i, 2.5, 0.08, 0.16, awningBase - 0.16]);
+      shopLights.push([27.75, counterY, 0.18, displayWidth, 0.07, 2.5]);
+    } else {
+      for (const level of (graphicKind === "cafe" ? [1.46, 1.97] : [1.65, 2.08])) {
+        returns.push([28.56, counterY, 0.22, displayWidth, 0.055, level]);
+      }
+      for (let i = -1; i <= 1; i++) {
+        const cy = counterY + i * 1.35;
+        returns.push([27.65, cy, 0.28, 0.35, 0.09, awningBase - 0.1]);
+        shopLights.push([27.65, cy, 0.18, 0.23, 0.13, awningBase - 0.23]);
+      }
+    }
+    relief(group, fasciaMat, returns);
+    shopLights.push([28.19, counterY, 0.13, displayWidth - 0.1, 0.05, 2.54]);
+    for (let j = 0; j < 20; j++) {
+      counterBattens.push([27.38, counterY + (j - 9.5) * counterDepth / 20, 0.06, 0.064, 0.67, 0.17]);
+    }
 
     // Front fascia posts framing the shopfront around s=27.45
     const postOffset = depth / 2 - 0.4;
@@ -891,7 +1003,7 @@ export function createMeridianMarket(parent) {
     block(
       group,
       `${prefix}_awning_valance`,
-      trimMat,
+      awningMat,
       26.14,
       y,
       0.08,
@@ -905,20 +1017,20 @@ export function createMeridianMarket(parent) {
       group,
       `${prefix}_sign_backing`,
       fasciaMat,
-      27.44,
+      26.22,
       y,
       0.14,
       5.7,
       1.15,
-      wallHeight - 0.62,
+      awningBase + 0.16,
       false,
     );
     addSign(
       group,
       `${prefix}_name_sign`,
-      27.35,
+      26.13,
       y,
-      wallHeight - 0.04,
+      awningBase + 0.74,
       "west",
       5.5,
       1.04,
@@ -969,7 +1081,8 @@ export function createMeridianMarket(parent) {
   // Striped cream awning ribs & front crates
   const produceStripes = [];
   for (let i = -3; i <= 3; i += 2) {
-    produceStripes.push([27.4, -82 + i * 1.0, 2.84, 2.52, 0.72, 0.05]);
+    produceStripes.push([27.4, -82 + i, 2.84, 2.52, 0.82, 0.05],
+      [26.09, -82 + i, 2.53, 0.05, 0.82, 0.36]);
   }
   addInstanced(
     produceGroup,
@@ -1062,15 +1175,37 @@ export function createMeridianMarket(parent) {
     appleCoords.push([27.05, -84.0 + i * 0.21, 0.54, 0.15, 0.15, 0.14]);
     citrusCoords.push([27.05, -80.0 + i * 0.21, 0.54, 0.15, 0.15, 0.14]);
   }
-  addInstanced(produceGroup, "produce_apples", UNIT_SPHERE, mats.appleRed, appleCoords);
-  addInstanced(produceGroup, "produce_citrus", UNIT_SPHERE, mats.citrusGold, citrusCoords);
-  addInstanced(produceGroup, "produce_greens", UNIT_SPHERE, mats.produceGreen, greenCoords);
-  addInstanced(produceGroup, "produce_roots", UNIT_SPHERE, mats.produceAmber, amberCoords);
+  // Field squash in the bins and herb bundles hung from the awning rail.
+  for (const [sy, size] of [
+    [-84.34, 0.2],
+    [-83.66, 0.17],
+    [-80.34, 0.19],
+  ]) {
+    amberCoords.push([27.16, sy, 0.56, size, size, size * 0.82]);
+  }
+  for (const [hy, base] of [
+    [-83.35, 2.28],
+    [-80.65, 2.36],
+  ]) {
+    greenCoords.push([26.62, hy, base, 0.16, 0.2, 0.24]);
+    counterBattens.push([26.62, hy, 0.022, 0.022, 2.85 - base - 0.2, base + 0.2]);
+  }
+  addInstanced(produceGroup, "produce_apples", UNIT_LEAF, mats.appleRed, appleCoords);
+  addInstanced(produceGroup, "produce_citrus", UNIT_LEAF, mats.citrusGold, citrusCoords);
+  addInstanced(produceGroup, "produce_greens", UNIT_LEAF, mats.produceGreen, greenCoords);
+  addInstanced(produceGroup, "produce_roots", UNIT_LEAF, mats.produceAmber, amberCoords);
 
   // Brass hanging/counter balance scale at center of produce counter
   box(produceGroup, "produce_scale_base", mats.brass, 27.95, -81.95, 0.24, 0.28, 0.05, 0.96, false);
   box(produceGroup, "produce_scale_post", mats.brass, 27.95, -81.95, 0.04, 0.04, 0.42, 1.01, false);
   box(produceGroup, "produce_scale_beam", mats.brass, 27.95, -81.95, 0.04, 0.42, 0.03, 1.4, false);
+  // Bags and a shallow seed tray at the counter edge.
+  paintedProps.push(
+    [27.86, -80.15, 0.96, 0.2, 0.28, 0.34, 0xd8c39c],
+    [27.86, -80.45, 0.96, 0.18, 0.25, 0.3, 0xcbb488],
+    [27.84, -79.72, 0.96, 0.22, 0.3, 0.38, 0xe3d3ad],
+    [27.78, -83.35, 0.96, 0.3, 0.22, 0.05, 0x7a5837],
+  );
 
   // Sidewalk chalkboard price sign (east of s=24)
   box(produceGroup, "produce_board_frame", mats.woodDark, 26.5, -78.4, 0.36, 0.78, 1.24, 0);
@@ -1096,8 +1231,9 @@ export function createMeridianMarket(parent) {
         rows: [
           ["CRISP APPLES", "2 CR"],
           ["SUN CITRUS", "3 CR"],
+          ["FIELD SQUASH", "3 CR"],
           ["LEAFY GREENS", "2 CR"],
-          ["ROOT BASKETS", "4 CR"],
+          ["HERB BUNDLES", "1 CR"],
         ],
       }),
     { unlit: true, offset: true },
@@ -1146,6 +1282,16 @@ export function createMeridianMarket(parent) {
   box(repairGroup, "repair_vise_base", mats.tealMetal, 27.8, -69.5, 0.24, 0.26, 0.18, 0.96, false);
   box(repairGroup, "repair_vise_jaw", mats.steelBright, 27.72, -69.5, 0.14, 0.22, 0.12, 1.12, false);
   box(repairGroup, "repair_battery_pack", mats.tealMetal, 28.1, -70.8, 0.36, 0.44, 0.26, 0.96, false);
+  // Bench consumables: oil cans, parts trays and loose wrench sets.
+  paintedProps.push(
+    [27.9, -71.62, 0.96, 0.15, 0.15, 0.26, 0xb5392c],
+    [27.9, -71.9, 0.96, 0.14, 0.14, 0.22, 0x1d4749],
+    [27.9, -72.16, 0.96, 0.13, 0.13, 0.19, 0xc9a14e],
+    [27.92, -70.25, 0.96, 0.36, 0.26, 0.05, 0x2f3538],
+    [27.92, -69.95, 0.96, 0.36, 0.26, 0.05, 0x35474e],
+    [27.76, -69.28, 0.96, 0.34, 0.05, 0.04, 0xb9c2c7],
+    [27.76, -68.98, 0.96, 0.3, 0.05, 0.04, 0xa9b2b7],
+  );
 
   // Floor tire pump beside north end of workbench
   box(repairGroup, "repair_pump_base", mats.steelDark, 26.85, -68.4, 0.28, 0.28, 0.06, 0, false);
@@ -1182,6 +1328,9 @@ export function createMeridianMarket(parent) {
   // Spare tire rims racked on the west workshop wall
   wheelPlacements.push([28.56, -67.5, 1.5, 0.64, 0.64, 0.64]);
   wheelPlacements.push([28.56, -66.8, 1.5, 0.64, 0.64, 0.64]);
+  // Inner tubes hang beside the service bench for the free air service.
+  wheelPlacements.push([28.5, -72.55, 1.5, 0.44, 0.44, 0.44]);
+  wheelPlacements.push([28.5, -72.1, 1.28, 0.32, 0.32, 0.32]);
   addInstanced(repairGroup, "repair_cycle_wheels", UNIT_WHEEL, mats.rubberBlack, wheelPlacements);
 
   // Service rate placard stand (east of s=24)
@@ -1245,7 +1394,8 @@ export function createMeridianMarket(parent) {
   });
 
   // Gold awning border stripe & warm under-canopy pendant globes
-  block(cafeGroup, "cafe_awning_gold_trim", mats.brass, 26.22, -58, 0.12, 7.82, 0.08, 2.74);
+  block(cafeGroup, "cafe_awning_gold_trim", mats.brass, 26.09, -58, 0.05, 7.82, 0.06, 2.56);
+  relief(cafeGroup, mats.brass, [-60.2, -58, -55.8].map(y => [26.8, y, 0.04, 0.04, 0.17, 2.53]));
   const cafeGlobes = [];
   for (const gy of [-60.2, -58.0, -55.8]) {
     cafeGlobes.push([26.8, gy, 2.38, 0.22, 0.22, 0.22]);
@@ -1263,18 +1413,29 @@ export function createMeridianMarket(parent) {
   for (let i = -1; i <= 1; i++) {
     pastryPlacements.push([27.82, -56.9 + i * 0.24, 1.04, 0.16, 0.16, 0.1]);
   }
-  addInstanced(cafeGroup, "cafe_pastries", UNIT_SPHERE, mats.pastryGold, pastryPlacements);
+  pastryPlacements.push(
+    [27.82, -56.05, 1.05, 0.18, 0.18, 0.12],
+    [27.82, -55.9, 1.05, 0.14, 0.14, 0.1],
+  );
 
-  // Prominent wall-mounted café menu board beside pass-through (y = -60.9)
-  box(cafeGroup, "cafe_wall_menu_frame", mats.woodDark, 28.64, -60.9, 0.06, 1.72, 1.38, 1.12, false);
+  // Glass cake dome on a ceramic stand north of the pastry case.
+  const cakeDome = new THREE.Mesh(UNIT_SPHERE, mats.glassCase);
+  cakeDome.name = "cafe_cake_dome";
+  setSurfaceMatrix(TEMP_MATRIX, 27.82 / RADIUS, -56.05, 1.02, 0.5, 0.5, 0.24);
+  cakeDome.applyMatrix4(TEMP_MATRIX);
+  cafeGroup.add(cakeDome);
+  paintedProps.push([27.82, -56.05, 1.26, 0.05, 0.05, 0.06, 0xc9a14e]);
+
+  // Flush with the front of the display return so it reads from either side.
+  box(cafeGroup, "cafe_wall_menu_frame", mats.woodDark, 28.38, -61.02, 0.58, 1.6, 1.38, 1.12, false);
   addSign(
     cafeGroup,
     "cafe_wall_menu",
-    28.6,
-    -60.9,
+    28.07,
+    -61.02,
     1.81,
     "west",
-    1.6,
+    1.54,
     1.26,
     640,
     512,
@@ -1340,14 +1501,35 @@ export function createMeridianMarket(parent) {
   const cupPlacements = [
     [27.8, -57.75, 0.96, 0.11, 0.11, 0.12],
     [27.8, -57.95, 0.96, 0.11, 0.11, 0.12],
+    [27.82, -56.05, 1.0, 0.54, 0.54, 0.04],
   ];
 
   for (let i = 0; i < bistroCenters.length; i++) {
     const [ts, ty] = bistroCenters[i];
     tablePedestals.push([ts, ty, 0, 0.12, 0.12, 0.72]);
     tableTops.push([ts, ty, 0.72, 0.76, 0.76, 0.05]);
-    cupPlacements.push([ts + 0.1, ty + 0.08, 0.77, 0.1, 0.1, 0.1]);
+    // A small ceramic vase of greenery and a bloom anchors each table.
+    pocketLeaves.push([ts, ty, 0.77, 0.2, 0.2, 0.18]);
+    pocketBlooms.push([ts, ty, 0.88, 0.07, 0.07, 0.06, 0xf2d7a4]);
     pushObstacle(`cafe_bistro_table_${i + 1}`, ts, ty, 0.78, 0.78, 0.77, 0);
+    // Place setting: saucer and cup plus a plate, pastry and cutlery.
+    for (const dirY of [-1, 1]) {
+      const setY = ty + dirY * 0.24;
+      cupPlacements.push(
+        [ts, setY, 0.77, 0.18, 0.18, 0.02],
+        [ts, setY, 0.79, 0.09, 0.09, 0.1],
+      );
+      pastryPlacements.push([ts + 0.14, setY - 0.02, 0.77, 0.13, 0.13, 0.09]);
+      paintedProps.push([
+        ts - 0.16,
+        setY + 0.03,
+        0.77,
+        0.025,
+        0.16,
+        0.016,
+        0xb9c2c7,
+      ]);
+    }
 
     for (const [sideTag, dirY] of [
       ["south", -1],
@@ -1355,7 +1537,12 @@ export function createMeridianMarket(parent) {
     ]) {
       const cy = ty + dirY * 0.78;
       chairSeats.push([ts, cy, 0.42, 0.44, 0.44, 0.05]);
-      chairBacks.push([ts, cy + dirY * 0.19, 0.47, 0.44, 0.06, 0.36]);
+      chairBacks.push(
+        [ts, cy + dirY * 0.19, 0.47, 0.44, 0.06, 0.36],
+        [ts, cy, 0.47, 0.38, 0.38, 0.05],
+        [ts - 0.2, cy, 0.6, 0.05, 0.36, 0.05],
+        [ts + 0.2, cy, 0.6, 0.05, 0.36, 0.05],
+      );
       for (const ls of [-0.18, 0.18]) {
         for (const ly of [-0.18, 0.18]) {
           chairLegs.push([ts + ls, cy + ly, 0, 0.05, 0.05, 0.42]);
@@ -1371,6 +1558,7 @@ export function createMeridianMarket(parent) {
   addInstanced(cafeGroup, "cafe_chair_backs", UNIT_BOX, mats.tealMetal, chairBacks);
   addInstanced(cafeGroup, "cafe_chair_legs", UNIT_BOX, mats.steelDark, chairLegs);
   addInstanced(cafeGroup, "cafe_cups", UNIT_CYLINDER, mats.ceramicCup, cupPlacements);
+  addInstanced(cafeGroup, "cafe_pastries", UNIT_LEAF, mats.pastryGold, pastryPlacements);
 
   // ==========================================
   // 6. PEDESTRIAN-SCALE WAYFINDING & LANE PROPS (all solid props east of s=24)
@@ -1379,7 +1567,9 @@ export function createMeridianMarket(parent) {
   wayfindingGroup.name = "meridian_market_wayfinding";
   root.add(wayfindingGroup);
 
-  // North & south pedestrian-scale market lane directory posts
+  // North & south pedestrian-scale market lane directory posts. Each face is
+  // authored for its approach so Line 02 arrivals and Compass Court departures
+  // see the correct direction, distance and stop name.
   const lanePosts = [
     {
       name: "market_north_directory",
@@ -1387,8 +1577,23 @@ export function createMeridianMarket(parent) {
       y: -53.8,
       outerFacing: "north",
       outerY: -53.52,
-      title: "MERIDIAN MARKET",
-      sub: "SOUTH ALONG LANE ↓",
+      westHeading: "MERIDIAN MARKET",
+      westSub: "TURN WEST AT THE CROSSING",
+      westRows: [
+        ["COMPASS COURT · PLAZA", "← 75 m"],
+        ["LINE 02 · MERIDIAN SOUTH", "↓ 65 m"],
+        ["M-03 · CAFÉ", "↓ 5 m"],
+      ],
+      approachHeading: "MERIDIAN MARKET",
+      approachSub: "COMPASS COURT VIA WEST PROMENADE",
+      approachRows: [
+        ["M-03 · CAFÉ", "↓ 5 m"],
+        ["M-02 · REPAIR", "↓ 16 m"],
+        ["M-01 · HARVEST", "↓ 28 m"],
+        ["LINE 02 · MERIDIAN SOUTH", "↓ 65 m"],
+      ],
+      bladeFacing: "north",
+      bladeLines: ["LINE 02", "↓ 65 m"],
     },
     {
       name: "market_south_directory",
@@ -1396,8 +1601,23 @@ export function createMeridianMarket(parent) {
       y: -88.2,
       outerFacing: "south",
       outerY: -88.48,
-      title: "MERIDIAN MARKET",
-      sub: "NORTH ALONG LANE ↑",
+      westHeading: "LINE 02 ↔ MARKET",
+      westSub: "STILLWATER TRAM · MARKET LANE",
+      westRows: [
+        ["LINE 02 · MERIDIAN SOUTH", "↓ 30 m"],
+        ["COMPASS COURT · PLAZA", "↑ 110 m"],
+        ["MARKET SHOPS", "↑"],
+      ],
+      approachHeading: "MERIDIAN MARKET",
+      approachSub: "COMPASS COURT ↑ 110 m · SHOPS ↑",
+      approachRows: [
+        ["M-01 · HARVEST", "↑ 6 m"],
+        ["M-02 · REPAIR", "↑ 18 m"],
+        ["M-03 · CAFÉ", "↑ 30 m"],
+        ["COMPASS COURT · PLAZA", "↑ 110 m"],
+      ],
+      bladeFacing: "south",
+      bladeLines: ["COMPASS COURT", "↑ 110 m"],
     },
   ];
   for (const post of lanePosts) {
@@ -1405,19 +1625,15 @@ export function createMeridianMarket(parent) {
     box(wayfindingGroup, `${post.name}_post`, mats.tealMetal, post.s, post.y, 0.52, 0.52, 1.9, 0.32);
     box(wayfindingGroup, `${post.name}_cap`, mats.brass, post.s, post.y, 0.58, 0.58, 0.08, 2.22, false);
 
-    const drawDir = (ctx, cw, ch) =>
+    const drawFace = (heading, subheading, rows) => (ctx, cw, ch) =>
       drawInfoBoard(ctx, cw, ch, {
         bg: "#163839",
         border: "#dec27d",
         headingColor: "#f7eed8",
         lineColor: "#d9e4d7",
-        heading: post.title,
-        subheading: post.sub,
-        rows: [
-          ["M-01 · HARVEST", "SOUTH"],
-          ["M-02 · REPAIR", "MID-LANE"],
-          ["M-03 · CAFÉ", "NORTH"],
-        ],
+        heading,
+        subheading,
+        rows,
       });
 
     addSign(
@@ -1431,7 +1647,7 @@ export function createMeridianMarket(parent) {
       0.95,
       512,
       512,
-      drawDir,
+      drawFace(post.westHeading, post.westSub, post.westRows),
       { unlit: true, offset: true },
     );
     addSign(
@@ -1445,7 +1661,22 @@ export function createMeridianMarket(parent) {
       0.95,
       512,
       512,
-      drawDir,
+      drawFace(post.approachHeading, post.approachSub, post.approachRows),
+      { unlit: true, offset: true },
+    );
+    // Direction blade on the cap, turned toward the walker who needs it most.
+    addSign(
+      wayfindingGroup,
+      `${post.name}_transit_blade`,
+      post.s,
+      post.y,
+      2.45,
+      post.bladeFacing,
+      1.05,
+      0.3,
+      512,
+      128,
+      (ctx, cw, ch) => drawTransitBlade(ctx, cw, ch, post.bladeLines),
       { unlit: true, offset: true },
     );
   }
@@ -1465,19 +1696,171 @@ export function createMeridianMarket(parent) {
   addInstanced(propsGroup, "market_bollard_posts", UNIT_BOX, mats.tealMetal, bollardPosts);
   addInstanced(propsGroup, "market_bollard_globes", UNIT_BOX, mats.warmGlobe, bollardGlobes);
 
-  // Between-shop pocket planters & utility bins (y = -76 and y = -64)
-  for (const [idx, py] of [
+  // Between-shop pocket beds & utility bins (y = -76 and y = -64).
+  // Layered foliage, trailing spills, grasses and blooms replace the box shrubs,
+  // with every leaf, blade and flower sharing an instanced draw.
+  const pocketBeds = [
     [1, -76.0],
     [2, -64.0],
-  ]) {
+  ];
+  const clumpOffsets = [
+    [-0.46, -0.58, 0.5, 0.16],
+    [0.0, -0.66, 0.42, 0.12],
+    [0.44, -0.52, 0.55, 0.2],
+    [-0.5, -0.18, 0.58, 0.22],
+    [-0.02, -0.12, 0.66, 0.26],
+    [0.48, -0.16, 0.52, 0.2],
+    [-0.44, 0.34, 0.54, 0.18],
+    [0.04, 0.4, 0.62, 0.24],
+    [0.5, 0.3, 0.5, 0.16],
+    [-0.24, 0.64, 0.46, 0.14],
+    [0.26, 0.68, 0.44, 0.12],
+    [-0.74, 0.02, 0.3, 0.1],
+    [0.74, 0.08, 0.32, 0.12],
+    [0.0, -0.8, 0.3, 0.1],
+  ];
+  const bladeOffsets = [
+    [-0.38, -0.62],
+    [-0.12, -0.74],
+    [0.16, -0.66],
+    [0.4, -0.4],
+    [-0.5, 0.12],
+    [-0.24, 0.42],
+    [0.2, 0.5],
+    [0.46, 0.24],
+    [0.0, -0.2],
+    [-0.06, 0.18],
+    [0.3, -0.1],
+    [-0.32, 0.62],
+    [0.12, 0.72],
+  ];
+  for (const [idx, py] of pocketBeds) {
     box(propsGroup, `market_pocket_planter_${idx}`, mats.plinth, 29.8, py, 1.6, 1.8, 0.52, 0);
     box(propsGroup, `market_pocket_soil_${idx}`, mats.earth, 29.8, py, 1.42, 1.62, 0.06, 0.5, false);
-    box(propsGroup, `market_pocket_shrub_${idx}`, mats.foliage, 29.8, py, 1.2, 1.35, 0.55, 0.56, false);
+    for (const [ds, dy, size, lift] of clumpOffsets) {
+      pocketLeaves.push([
+        29.8 + ds,
+        py + dy,
+        0.56 - size * 0.2 + lift * 0.4,
+        size,
+        size * 0.9,
+        size,
+      ]);
+    }
+    for (let b = 0; b < bladeOffsets.length; b++) {
+      const [ds, dy] = bladeOffsets[b];
+      pocketBlades.push([
+        29.8 + ds,
+        py + dy,
+        0.58,
+        0.1,
+        0.1,
+        0.42 + ((b + idx) % 3) * 0.12,
+      ]);
+    }
+    for (let f = 0; f < 8; f++) {
+      const ds = Math.sin((f + idx * 3) * 2.1) * 0.46;
+      const dy = Math.cos((f + idx * 5) * 1.7) * 0.62;
+      pocketBlooms.push([
+        29.8 + ds,
+        py + dy,
+        0.86,
+        0.07,
+        0.07,
+        0.06,
+        f % 3 === 0 ? 0xd9693f : f % 3 === 1 ? 0xf2d7a4 : 0xe6b64a,
+      ]);
+    }
   }
   // Extra stacked crates in south pocket & sorting bins in north pocket
   box(propsGroup, "market_pocket_crate_stack", mats.crateWood, 32.2, -76.0, 1.1, 1.3, 0.9, 0);
   box(propsGroup, "market_pocket_compost_bin", mats.produceRoof, 32.0, -64.45, 0.72, 0.72, 0.95, 0);
   box(propsGroup, "market_pocket_recycle_bin", mats.tealMetal, 32.0, -63.55, 0.72, 0.72, 0.95, 0);
 
-  return { obstacles };
+  // Maintenance in progress: a ladder and paint tins at the repair-side gap,
+  // plus a bucket and mop beside the cured patch. All clear of the aisle.
+  const ladderS = 28.5;
+  const ladderY = -74.45;
+  pushObstacle("market_ladder", ladderS, ladderY, 0.09, 0.71, 2.45);
+  pushObstacle("market_service_log", 26.42, -75.6, 0.12, 0.8, 1.55);
+  pushObstacle("market_paint_tins", 27.87, -75.37, 0.32, 0.62, 0.32);
+  pushObstacle("market_mop_bucket", 26.96, -62.5, 0.52, 0.5, 0.45);
+  pushObstacle("market_mop_handle", 27.12, -62.38, 0.05, 0.05, 1.36, 0.08);
+  for (const rail of [-0.32, 0.32]) {
+    paintedProps.push([ladderS, ladderY + rail, 0, 0.07, 0.07, 2.45, 0x8a633d]);
+  }
+  for (let rung = 0; rung < 7; rung++) {
+    paintedProps.push([
+      ladderS - 0.01,
+      ladderY,
+      0.26 + rung * 0.31,
+      0.06,
+      0.66,
+      0.05,
+      0xb08954,
+    ]);
+  }
+  paintedProps.push(
+    [27.9, -75.55, 0, 0.26, 0.26, 0.32, 0xb5392c],
+    [27.84, -75.2, 0, 0.24, 0.24, 0.28, 0xe6dcc4],
+    [27.82, -74.92, 0.05, 0.05, 0.3, 0.04, 0x8a633d],
+    [26.9, -62.55, 0, 0.36, 0.36, 0.4, 0x5b6b6e],
+    [26.9, -62.55, 0.4, 0.4, 0.4, 0.05, 0x75878a],
+    [27.12, -62.38, 0.08, 0.05, 0.05, 1.36, 0x8a633d],
+    [27.12, -62.38, 0.04, 0.34, 0.2, 0.1, 0xd9d2bd],
+  );
+  // Small service-log board on the open terrace.
+  paintedProps.push(
+    [26.42, -75.6, 0.5, 0.06, 0.8, 1.05, 0x4b3321],
+    [26.47, -75.95, 0, 0.05, 0.05, 0.55, 0x2f3538],
+    [26.47, -75.25, 0, 0.05, 0.05, 0.55, 0x2f3538],
+  );
+  addSign(
+    propsGroup,
+    "market_maintenance_notice",
+    26.36,
+    -75.6,
+    1.08,
+    "west",
+    0.72,
+    0.9,
+    512,
+    512,
+    (ctx, cw, ch) =>
+      drawInfoBoard(ctx, cw, ch, {
+        bg: "#2b241c",
+        border: "#d9a441",
+        headingColor: "#f6ead0",
+        lineColor: "#ddceb0",
+        heading: "M-02 SERVICE LOG",
+        subheading: "MARKET LANE · WORKS IN PROGRESS",
+        rows: [
+          ["FRESH PAVERS", "AISLE EDGE"],
+          ["KEEP CLEAR", "BOTH SIDES"],
+          ["REPORT FAULTS", "M-02"],
+          ["CURE UNTIL", "12:00"],
+        ],
+      }),
+    { unlit: true, offset: true },
+  );
+
+  addInstanced(propsGroup, "market_pocket_foliage", UNIT_LEAF, mats.foliage, pocketLeaves);
+  addInstanced(propsGroup, "market_pocket_blooms", UNIT_BOX, mats.paintedProp, pocketBlooms, true);
+  addInstanced(propsGroup, "market_pocket_grasses", UNIT_BLADE, mats.produceGreen, pocketBlades);
+  addInstanced(propsGroup, "market_painted_props", UNIT_BOX, mats.paintedProp, paintedProps, true);
+
+  for (const [group, batches] of fittings) {
+    for (const [material, { name, parts }] of batches) {
+      if (parts.length === 1) {
+        const [s, y, base, w, d, h] = parts[0];
+        addSurfaceBox(group, material, s, y, w, d, h, base).name = name;
+      } else {
+        addInstanced(group, name, UNIT_BOX, material, parts);
+      }
+    }
+  }
+  relief(root, mats.warmGlobe, shopLights);
+  relief(root, mats.woodWarm, counterBattens);
+  pave(pavingGroup, [mats.lanePaving, mats.terracePaving]);
+  return { obstacles, globes: [...bollardGlobes, ...cafeGlobes] };
 }

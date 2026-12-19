@@ -118,7 +118,9 @@
       );
       scene.add(camera);
 
-      const world = createWorld(scene, camera, {});
+      const world = createWorld(scene, camera, {}, {
+        meridian: new URLSearchParams(location.search).get("meridian"),
+      });
       for (const child of camera.children) {
         child.traverse((node) => node.layers.enable(1));
       }

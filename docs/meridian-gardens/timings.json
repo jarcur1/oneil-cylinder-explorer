@@ -1,0 +1,44 @@
+{
+  "reference": {
+    "entry": 2941,
+    "median": 16.7,
+    "p95": 17,
+    "calls": 837,
+    "triangles": 523692,
+    "textures": 151
+  },
+  "architecture": {
+    "entry": 3812,
+    "median": 16.8,
+    "p95": 33.4,
+    "calls": 861,
+    "triangles": 536408,
+    "textures": 156
+  },
+  "gardens": [
+    {
+      "entry": 4502,
+      "median": 16.8,
+      "p95": 33.7,
+      "calls": 870,
+      "triangles": 571830,
+      "textures": 159
+    },
+    {
+      "entry": 4099,
+      "median": 33.3,
+      "p95": 50,
+      "calls": 870,
+      "triangles": 571830,
+      "textures": 159
+    },
+    {
+      "entry": 4842,
+      "median": 16.8,
+      "p95": 33.5,
+      "calls": 870,
+      "triangles": 571830,
+      "textures": 159
+    }
+  ]
+}
