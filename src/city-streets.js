@@ -1006,7 +1006,7 @@ export function createCityStreets(parent, performanceMode = false) {
   addCivicSolid(exchangeTower, mats.limestone, obstacles, 92.5, -9, 19, 24, 0.8, 69);
   addCivicSolid(exchangeTower, mats.commercialFacade, obstacles, 95, -5, 18, 22, 23.2, 69.8);
   addCivicSolid(exchangeTower, mats.limestone, obstacles, 95, -5, 18, 22, 0.8, 93);
-  addCivicSolid(exchangeTower, mats.tealMetal, obstacles, 93.5, -7, 15, 18, 18.2, 93.8);
+  addCivicSolid(exchangeTower, mats.commercialFacade, obstacles, 93.5, -7, 15, 18, 18.2, 93.8);
   addCivicSolid(exchangeTower, mats.limestone, obstacles, 93.5, -7, 16, 19, 1, 112);
   addCivicSolid(exchangeTower, mats.brassAccent, obstacles, 93.5, -7, 10, 13, 2, 113);
   addCivicSolid(exchangeTower, mats.tealMetal, obstacles, 93.5, -7, 12, 15, 1, 115).name = "exchangeTowerCap";
@@ -1041,6 +1041,10 @@ export function createCityStreets(parent, performanceMode = false) {
     base: 3.5,
   });
   const exchangeBlades = [];
+  // Frame the recessed crown with brass at the four corners, clear of the panes.
+  for (const s of [86, 101]) {
+    for (const y of [-16, 2]) exchangeBlades.push([s, y, 0.36, 0.36, 18.2, 93.8]);
+  }
   for (let i = 0; i <= 7; i++) {
     const y = -21 + i * 4;
     exchangeBlades.push([82.84, y, 0.5, 0.19, 16.9, 4.1]);
