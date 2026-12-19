@@ -891,7 +891,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
   const village = createVillage(greenwayGroup);
   const farm = createFarm(greenwayGroup);
   const delivery = createDelivery(districtGroup, camera, saved.deliveryPhase, saved.supplyPhase, saved.plantingPhase);
-  const cityStreets = createCityStreets(meridianGroup);
+  const cityStreets = createCityStreets(meridianGroup, options?.meridian === "performance");
   const cityTower = createCityTower(meridianGroup);
   const meridianMarket = createMeridianMarket(meridianGroup);
   const maintenance = createMaintenance(districtGroup, saved.maintenancePhase);

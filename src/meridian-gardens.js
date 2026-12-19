@@ -11,16 +11,17 @@ const species = [
   { spread: 1.32, rise: 1.05, bark: 0x664137, leaves: [0x335f46, 0x76934d, 0xe69782] },
 ];
 
-function fronds() {
+function fronds(performanceMode) {
   const vertices = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < (performanceMode ? 3 : 8); i++) {
     const a = i * 2.4;
     const x = Math.cos(a), y = Math.sin(a);
     const reach = 0.28 + (i % 3) * 0.12;
     const z = 1.2 - reach;
     const left = [x * 0.18 - y * 0.09, y * 0.18 + x * 0.09, z * 0.67];
     const right = [x * 0.18 + y * 0.09, y * 0.18 - x * 0.09, z * 0.67];
-    vertices.push(0, 0, 0, ...right, ...left, ...left, ...right, x * reach, y * reach, z);
+    if (performanceMode) vertices.push(0, 0, 0, ...right, x * reach, y * reach, z);
+    else vertices.push(0, 0, 0, ...right, ...left, ...left, ...right, x * reach, y * reach, z);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
@@ -43,7 +44,7 @@ function windMaterial(time, side) {
   return material;
 }
 
-export function addMeridianGardens(parent, trees, balconies, planterMaterial) {
+export function addMeridianGardens(parent, trees, balconies, planterMaterial, performanceMode = false) {
   const time = { value: 0 };
   const turn = new THREE.Matrix4();
   const wood = [], crowns = [], grasses = [], flowers = [], boxes = [];
@@ -127,9 +128,15 @@ export function addMeridianGardens(parent, trees, balconies, planterMaterial) {
     parent.add(mesh);
   }
   const matte = new THREE.MeshStandardMaterial({ roughness: 0.93 });
-  batch("meridian_branches", new THREE.CylinderGeometry(0.25, 0.5, 1, 6, 1, true).rotateX(Math.PI / 2), matte, wood);
-  batch("meridian_crowns", new THREE.IcosahedronGeometry(0.5), windMaterial(time, THREE.FrontSide), crowns);
-  batch("meridian_understory", fronds(), windMaterial(time, THREE.DoubleSide), grasses);
-  batch("meridian_blossoms", new THREE.OctahedronGeometry(0.5), matte, flowers);
+  batch("meridian_branches", new THREE.CylinderGeometry(0.25, 0.5, 1, performanceMode ? 3 : 6, 1, true).rotateX(Math.PI / 2), matte, wood);
+  // The tetrahedron's vertices lie on cube diagonals. Match the original
+  // crown's axial span rather than its circumradius to keep branches covered.
+  batch("meridian_crowns", performanceMode
+    ? new THREE.TetrahedronGeometry(0.74)
+    : new THREE.IcosahedronGeometry(0.5), windMaterial(time, THREE.FrontSide), crowns);
+  batch("meridian_understory", fronds(performanceMode), windMaterial(time, THREE.DoubleSide), grasses);
+  batch("meridian_blossoms", performanceMode
+    ? new THREE.TetrahedronGeometry(0.5)
+    : new THREE.OctahedronGeometry(0.5), matte, flowers);
   return (dt) => { time.value += dt; };
 }

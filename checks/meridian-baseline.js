@@ -10,6 +10,7 @@ import { RADIUS } from "../src/habitat.js";
 
 const viewport = { width: 1280, height: 800 };
 const hours = { noon: 12, dusk: 19.75, night: 23 };
+const showcase = process.argv.includes("--showcase");
 // Fixed [arc metres, world Y, height] coordinates, independent of future layout changes.
 const views = [
   ["meridian-south", [13.8, 337.3, 2.3], [21, 359, 1.4]],
@@ -25,6 +26,7 @@ const views = [
   ["greenway-control", [0, -475, 1.7], [0, -450, 2.5]],
   ["midtown-control", [0, -25, 1.7], [0, 10, 5]],
 ];
+if (showcase) views.push(["across-away", [-12, 518.3, 10.7], [Math.PI * RADIUS - 100, 362, 2.3]]);
 if (process.argv.includes("--architecture") || process.argv.includes("--gardens")) {
   views.push(
     ["dial", [-11, 440, 22], [0, 450, 0]],
@@ -84,7 +86,7 @@ async function frame([name, from, toward]) {
 
 // Run once for timing, separately for video. No screenshots, encoding or Node
 // round trips during sampling. Fixed simulation steps keep the route comparable.
-async function walk({ route, record }) {
+async function walk({ route, record, elevated = false }) {
   const f = window.__worldFixture;
   const { renderer } = f;
   const tick = () => new Promise(requestAnimationFrame);
@@ -98,10 +100,20 @@ async function walk({ route, record }) {
     recorder.start();
   }
   const samples = [];
+  const surface = elevated ? await import("/src/surface.js") : null;
   let last = await tick();
   let state;
   for (let i = 0; i < route.warmup + route.samples; i++) {
-    state = f.step(route.dt, { render: true });
+    state = f.step(route.dt, { render: !elevated });
+    if (elevated) {
+      // A separate moving camera pass along the Skywalk, not a controller
+      // traversal. The player remains still, with no keyboard input.
+      const angle = (-12 + 24 * i / (route.warmup + route.samples - 1)) / f.layouts.RADIUS;
+      f.camera.position.copy(surface.surfacePos(angle, 520, 10.7));
+      f.camera.up.copy(surface.surfaceUp(angle));
+      f.camera.lookAt(surface.surfacePos(12 / f.layouts.RADIUS, 450, 7));
+      f.render();
+    }
     const { render, memory } = renderer.info;
     let now = await tick();
     // Limit playback speed on fast displays; never throttle measured frames.
@@ -181,9 +193,15 @@ async function capture(browser, baseURL) {
     summary[key] = { median: percentile(0.5), p95: percentile(0.95), peak: values.at(-1) };
   }
   console.table(summary);
+  let elevated;
+  if (showcase) {
+    await fixture();
+    await page.evaluate(() => window.__worldFixture.setHour(12));
+    elevated = (await page.evaluate(walk, { route, record: false, elevated: true })).samples;
+  }
   if (process.argv.includes("--timing-only")) {
     assert.deepEqual(errors, []);
-    return { environment, route, endY, summary, samples };
+    return { environment, route, endY, summary, samples, elevated };
   }
   await fixture();
   const frames = {};
@@ -209,7 +227,7 @@ async function capture(browser, baseURL) {
     walk: "Fresh world fixture per pass, hold W north. RAF intervals, fixed simulation steps. Separate VP8 recording.",
     readyMs: "Navigation start to enabled Meridian entry observed by Playwright on local Vite.",
   };
-  return { environment, scene, hours, views, frames, route, endY, summary, samples };
+  return { environment, scene, hours, views, frames, route, endY, summary, samples, elevated };
 }
 
 function gallery({ summary, environment }) {

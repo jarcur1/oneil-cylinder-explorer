@@ -516,6 +516,9 @@ export function createMeridianMarket(parent) {
     return mesh;
   }
 
+  // Keep each stall independently cullable. Only opaque, static pieces share
+  // a draw; the pastry case still needs its own transparent sort position.
+  const fittings = new Map();
   function box(
     group,
     name,
@@ -528,10 +531,15 @@ export function createMeridianMarket(parent) {
     base = 0,
     collidable = true,
   ) {
-    const mesh = addSurfaceBox(group, material, s, y, width, depth, height, base);
-    mesh.name = name;
     if (collidable) pushObstacle(name, s, y, width, depth, height, base);
-    return mesh;
+    if (material.transparent) {
+      addSurfaceBox(group, material, s, y, width, depth, height, base).name = name;
+      return;
+    }
+    if (!fittings.has(group)) fittings.set(group, new Map());
+    const batches = fittings.get(group);
+    if (!batches.has(material)) batches.set(material, { name, parts: [] });
+    batches.get(material).parts.push([s, y, base, width, depth, height]);
   }
 
   function addSign(
@@ -1841,6 +1849,16 @@ export function createMeridianMarket(parent) {
   addInstanced(propsGroup, "market_pocket_grasses", UNIT_BLADE, mats.produceGreen, pocketBlades);
   addInstanced(propsGroup, "market_painted_props", UNIT_BOX, mats.paintedProp, paintedProps, true);
 
+  for (const [group, batches] of fittings) {
+    for (const [material, { name, parts }] of batches) {
+      if (parts.length === 1) {
+        const [s, y, base, w, d, h] = parts[0];
+        addSurfaceBox(group, material, s, y, w, d, h, base).name = name;
+      } else {
+        addInstanced(group, name, UNIT_BOX, material, parts);
+      }
+    }
+  }
   relief(root, mats.warmGlobe, shopLights);
   relief(root, mats.woodWarm, counterBattens);
   pave(pavingGroup, [mats.lanePaving, mats.terracePaving]);

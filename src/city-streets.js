@@ -133,9 +133,10 @@ function createStreetDisplayMaterial(style) {
  * for Meridian Civic District.
  *
  * @param {THREE.Object3D} parent
- * @returns {{ obstacles: Array<{ theta: number, y: number, width: number, depth: number, height: number, base: number }>, update: (dt: number) => void }}
+ * @param {boolean} [performanceMode] Simplify garden geometry without changing the paths.
+ * @returns {{ obstacles: Array<{ theta: number, y: number, width: number, depth: number, height: number, base: number }>, update: (dt: number) => void, lampLocations: Array, treeLocations: Array }}
  */
-export function createCityStreets(parent) {
+export function createCityStreets(parent, performanceMode = false) {
   const districtGroup = new THREE.Group();
   districtGroup.name = "cityStreets";
   parent.add(districtGroup);
@@ -1544,7 +1545,7 @@ export function createCityStreets(parent) {
   treePlanterMesh.instanceMatrix.needsUpdate = true;
   treeEarthMesh.instanceMatrix.needsUpdate = true;
   furnitureGroup.add(treePlanterMesh, treeEarthMesh);
-  const advanceGardens = addMeridianGardens(furnitureGroup, treeLocations, balconies, mats.tealMetal);
+  const advanceGardens = addMeridianGardens(furnitureGroup, treeLocations, balconies, mats.tealMetal, performanceMode);
 
   // --- Civic Lighting Columns ---
   const lampLocations = [
