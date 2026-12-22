@@ -140,10 +140,9 @@ export function tagNightSign(mesh) {
  * Darker in the center (ambient occlusion), fading softly to zero at the outer padding edge.
  * Generated via DataTexture to work seamlessly across browsers and headless test runners.
  */
-function createBuildingFootprintTexture() {
-  const size = 64;
+function createBuildingFootprintTexture(size) {
   const data = new Uint8Array(size * size * 4);
-  const border = 14;
+  const border = size * (14 / 64);
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -172,11 +171,10 @@ function createBuildingFootprintTexture() {
  * Creates a procedural radial-falloff alpha texture for human-scale resident footprints.
  * Soft circular contact shadow directly under the resident root.
  */
-function createResidentFootprintTexture() {
-  const size = 64;
+function createResidentFootprintTexture(size) {
   const data = new Uint8Array(size * size * 4);
   const center = (size - 1) / 2;
-  const maxRadius = center - 2;
+  const maxRadius = center - size / 32;
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -203,12 +201,9 @@ function createResidentFootprintTexture() {
  * Generates a curved cylinder-conforming bent hull patch with UV coordinates.
  * Sits at height h = 0.10m to align cleanly above stone paving (0.04m - 0.065m).
  */
-function createBentFootprintPatch(s, y, width, depth, h, material) {
+function appendFootprint({ positions, uvs, indices }, s, y, width, depth, h) {
   const segments = Math.max(2, Math.ceil(width / 2));
-  const positions = [];
-  const normals = [];
-  const uvs = [];
-  const indices = [];
+  const start = positions.length / 3;
 
   const r = RADIUS - h;
   const halfW = width / 2;
@@ -222,31 +217,25 @@ function createBentFootprintPatch(s, y, width, depth, h, material) {
     const theta = curS / RADIUS;
     const sin = Math.sin(theta);
     const cos = Math.cos(theta);
-    const nx = -sin;
-    const nz = cos;
 
     // longitudinal y0 (v = 0)
     positions.push(r * sin, y0, -r * cos);
-    normals.push(nx, 0, nz);
     uvs.push(u, 0);
 
     // longitudinal y1 (v = 1)
     positions.push(r * sin, y1, -r * cos);
-    normals.push(nx, 0, nz);
     uvs.push(u, 1);
 
     if (i < segments) {
-      const a = i * 2;
+      const a = start + i * 2;
       indices.push(a, a + 2, a + 3, a, a + 3, a + 1);
     }
   }
+}
 
+function contactBatch({ positions, uvs, indices }, material) {
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(positions, 3),
-  );
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
 
@@ -293,10 +282,10 @@ function isMaterialExcludedFromCasting(mat) {
  *
  * @param {THREE.Scene} scene - The main habitat Three.js scene
  * @param {THREE.Group} district - The Greenway Commons district group
- * @param {THREE.Mesh} terrain - The inner cylinder terrain mesh
+ * @param {THREE.Group} terrain - The inner cylinder terrain bands
  * @param {Array<Object>} obstacles - Collision obstacles registered in the district
  */
-export function applyAtmosphere(scene, district, terrain, obstacles) {
+export function applyAtmosphere(scene, district, terrain, obstacles, graphics) {
   // 2. Atmospheric Distance Haze & Skybox
   const HAZE_COLOR = 0x6d929b;
   const HAZE_DENSITY = 0.0017 * (900 / LENGTH);
@@ -315,8 +304,7 @@ export function applyAtmosphere(scene, district, terrain, obstacles) {
 
   sunLight.position.set(0, 222, 210);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.mapSize.set(graphics.shadowSize, graphics.shadowSize);
 
   // Covers both authored neighborhoods, including Meridian's Civic Tower.
   sunLight.shadow.camera.left = -165;
@@ -408,7 +396,7 @@ export function applyAtmosphere(scene, district, terrain, obstacles) {
   const baseSpotColor = stillwaterSpot ? stillwaterSpot.color.clone() : null;
   const scratchSpotColor = new THREE.Color();
   // 6. Contact Shading Footprint Textures & Materials
-  const buildingFootprintTexture = createBuildingFootprintTexture();
+  const buildingFootprintTexture = createBuildingFootprintTexture(graphics.contactSize);
   const buildingFootprintMat = new THREE.MeshBasicMaterial({
     map: buildingFootprintTexture,
     transparent: true,
@@ -419,7 +407,7 @@ export function applyAtmosphere(scene, district, terrain, obstacles) {
     polygonOffsetUnits: -1,
   });
 
-  const residentFootprintTexture = createResidentFootprintTexture();
+  const residentFootprintTexture = createResidentFootprintTexture(graphics.contactSize);
   const residentFootprintMat = new THREE.MeshBasicMaterial({
     map: residentFootprintTexture,
     transparent: true,
@@ -432,27 +420,18 @@ export function applyAtmosphere(scene, district, terrain, obstacles) {
   const residentFootprintGeo = new THREE.PlaneGeometry(0.55, 0.55);
 
   // Broad district structures only; background blocks do not add shadow draws.
+  // Black alpha-only footprints can share a draw within each district.
+  const contacts = new Map();
   for (const obs of obstacles) {
     const s = Math.atan2(Math.sin(obs.theta), Math.cos(obs.theta)) * RADIUS;
-    if (
-      (obs.base ?? 0) !== 0 ||
-      obs.height < 2 ||
-      obs.width < 3 ||
-      obs.depth < 3 ||
-      !(inDistrict(s, obs.y) || inCity(s, obs.y))
-    )
-      continue;
-    district.add(
-      createBentFootprintPatch(
-        s,
-        obs.y,
-        obs.width + 1.2,
-        obs.depth + 1.2,
-        0.1,
-        buildingFootprintMat,
-      ),
-    );
+    if ((obs.base ?? 0) !== 0 || obs.height < 2 || obs.width < 3 || obs.depth < 3) continue;
+    const area = inCity(s, obs.y) ? "meridian" : inDistrict(s, obs.y) ? "greenway" : null;
+    if (!area) continue;
+    if (!contacts.has(area)) contacts.set(area, { positions: [], uvs: [], indices: [] });
+    appendFootprint(contacts.get(area), s, obs.y, obs.width + 1.2, obs.depth + 1.2, 0.1);
   }
+
+  for (const batch of contacts.values()) district.add(contactBatch(batch, buildingFootprintMat));
 
   // 8. Add Soft Contact Footprint Under Each Resident Root
   // Attached directly to resident root: moves with root position, not body gait
@@ -468,8 +447,7 @@ export function applyAtmosphere(scene, district, terrain, obstacles) {
 
   // 9. Configure Static Shadow Casters & Receivers
   // Terrain receives static shadows but does not cast
-  terrain.receiveShadow = true;
-  terrain.castShadow = false;
+  for (const band of terrain.children) band.receiveShadow = true;
 
   // Traverse district:
   // - Descendants of 'residents' and 'delivery_stations' excluded from casting

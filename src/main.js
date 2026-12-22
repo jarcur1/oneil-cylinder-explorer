@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import "./style.css";
+import { createRenderer, graphicsSettings, sizeRenderer } from "./graphics.js";
 import { RADIUS, LENGTH, GRAVITY, VIEW_DISTANCE, gravityAtHeight } from "./habitat.js";
 import { createDayClock, formatHour, phaseLabel } from "./day-clock.js";
 import { createWorld } from "./world.js";
@@ -61,20 +62,16 @@ function showError(error) {
 }
 
 try {
-  const renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    powerPreference: "high-performance",
+  const settings = graphicsSettings(location.search);
+  const preset = $("graphics-preset");
+  preset.value = settings.graphics.id;
+  preset.addEventListener("change", () => {
+    const url = new URL(location.href);
+    url.searchParams.delete("meridian");
+    url.searchParams.set("graphics", preset.value);
+    location.replace(url);
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  // Static district shadows are baked once; moving figures use contact shading.
-  renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = true;
+  const renderer = createRenderer(settings.graphics, innerWidth, innerHeight, devicePixelRatio);
   const ui = {
     app: $("app"),
     viewport: $("viewport"),
@@ -184,7 +181,7 @@ try {
   let clockRunning = true;
   const world = createWorld(scene, camera, saved, {
     clock: dayClock,
-    meridian: new URLSearchParams(location.search).get("meridian"),
+    ...settings,
   });
   const drone = createSurveyDrone(droneCamera, world.obstacles);
   const droneState = {};
@@ -1320,6 +1317,7 @@ try {
     }
   });
   document.addEventListener("keydown", (event) => {
+    if (event.target === preset) return;
     if (event.code === "Escape") {
       if (mapOpen || habitatMap.isOpen()) {
         event.preventDefault();
@@ -1538,8 +1536,7 @@ try {
     droneCamera.updateProjectionMatrix();
     opticsCamera.aspect = camera.aspect;
     opticsCamera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    sizeRenderer(renderer, settings.graphics, innerWidth, innerHeight, devicePixelRatio);
     fitDialogueHUD();
     try {
       if (!playing && !fatalError) renderScene();

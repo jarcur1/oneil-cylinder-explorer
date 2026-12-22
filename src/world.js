@@ -14,6 +14,7 @@ import { createResidents } from "./residents.js";
 import { createCrowd } from "./crowd.js";
 import { createDelivery } from "./delivery.js";
 import { applyAtmosphere } from "./atmosphere.js";
+import { graphicsPresets } from "./graphics.js";
 import { createDayClock, lightingAt } from "./day-clock.js";
 import { createDistrictLighting } from "./district-lighting.js";
 import { createMeridianLighting } from "./meridian-lighting.js";
@@ -73,6 +74,7 @@ function copyTranslatedObstacles(localObstacles, placement) {
 }
 
 export function createWorld(scene, camera, saved = {}, options = {}) {
+  const graphics = options?.graphics ?? graphicsPresets.high;
   const clock =
     options?.clock ??
     createDayClock({
@@ -244,9 +246,11 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     }
   }
 
+  // Axial bands share attributes and the index buffer. Three culls against
+  // the active camera's frustum, without swapping detail at a distance.
   let pIndices = 0;
-  for (let i = 0; i < segsT; i++) {
-    for (let j = 0; j < segsY; j++) {
+  for (let j = 0; j < segsY; j++) {
+    for (let i = 0; i < segsT; i++) {
       const a = i * (segsY + 1) + j;
       const b = (i + 1) * (segsY + 1) + j;
       const c = (i + 1) * (segsY + 1) + (j + 1);
@@ -262,11 +266,10 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     }
   }
 
-  const terrainGeo = new THREE.BufferGeometry();
-  terrainGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  terrainGeo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
-  terrainGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  terrainGeo.setIndex(new THREE.BufferAttribute(indices, 1));
+  const position = new THREE.BufferAttribute(positions, 3);
+  const normal = new THREE.BufferAttribute(normals, 3);
+  const color = new THREE.BufferAttribute(colors, 3);
+  const index = new THREE.BufferAttribute(indices, 1);
 
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -275,8 +278,24 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     side: THREE.DoubleSide,
   });
 
-  const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
-  worldGroup.add(terrainMesh);
+  const terrain = new THREE.Group();
+  const bands = 6;
+  const span = LENGTH / bands;
+  const count = indices.length / bands;
+  for (let i = 0; i < bands; i++) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", position);
+    geometry.setAttribute("normal", normal);
+    geometry.setAttribute("color", color);
+    geometry.setIndex(index);
+    geometry.setDrawRange(i * count, count);
+    geometry.boundingSphere = new THREE.Sphere(
+      new THREE.Vector3(0, (i + 0.5) * span - LENGTH / 2, 0),
+      Math.hypot(RADIUS, span / 2) + 0.01,
+    );
+    terrain.add(new THREE.Mesh(geometry, terrainMat));
+  }
+  worldGroup.add(terrain);
 
   // 2. Landmarks & Beacons
   const landmarks = [
@@ -891,7 +910,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
   const village = createVillage(greenwayGroup);
   const farm = createFarm(greenwayGroup);
   const delivery = createDelivery(districtGroup, camera, saved.deliveryPhase, saved.supplyPhase, saved.plantingPhase);
-  const cityStreets = createCityStreets(meridianGroup, options?.meridian === "performance");
+  const cityStreets = createCityStreets(meridianGroup, graphics.simplePlants);
   const cityTower = createCityTower(meridianGroup);
   const meridianMarket = createMeridianMarket(meridianGroup);
   const maintenance = createMaintenance(districtGroup, saved.maintenancePhase);
@@ -938,9 +957,9 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
       height: 0.6,
     },
   );
-  const atmosphere = applyAtmosphere(scene, districtGroup, terrainMesh, obstacles);
-  const meridianLighting = createMeridianLighting(
-    meridianGroup, options?.meridian, cityStreets, cityTower, meridianMarket, obstacles,
+  const atmosphere = applyAtmosphere(scene, districtGroup, terrain, obstacles, graphics);
+  const meridianLighting = options?.pilotLighting === false ? null : createMeridianLighting(
+    meridianGroup, graphics, cityStreets, cityTower, meridianMarket, obstacles,
   );
   const districtLighting = createDistrictLighting(
     scene,

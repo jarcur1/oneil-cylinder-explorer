@@ -49,10 +49,11 @@ if (process.argv.includes("--gardens")) {
     ["court-walkers", [-8, 445.7, 1.45], [-6.7, 443, 1.1]],
   );
 }
-const route = { s: 21, y: 365, yaw: 0, hour: 12, dt: 1 / 30, warmup: 30, samples: 120 };
+const nightStress = process.argv.includes("--night-stress");
+const route = { s: 21, y: 365, yaw: 0, hour: nightStress ? 23 : 12, dt: 1 / 30, warmup: 30, samples: 120 };
 const meridian = process.env.MERIDIAN_LIGHTING || "high";
 assert(["off", "performance", "high", "cinematic"].includes(meridian));
-const query = `?meridian=${meridian}`;
+const query = meridian === "off" ? "?meridian=off" : `?graphics=${meridian}`;
 const output = process.argv.slice(2).find((arg) => !arg.startsWith("--")) || `test-results/meridian-${Date.now()}`;
 const file = (name) => path.join(output, name);
 // Never overwrite a previous run, including the original reference set.
@@ -141,7 +142,7 @@ async function walk({ route, record, elevated = false }) {
 }
 
 async function capture(browser, baseURL) {
-  const page = await browser.newPage({ baseURL, viewport, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ baseURL, viewport, deviceScaleFactor: nightStress ? 2 : 1 });
   page.setDefaultTimeout(120_000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));

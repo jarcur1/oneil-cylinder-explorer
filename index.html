@@ -79,6 +79,28 @@
           <button id="start-reservoir" class="text-button" disabled>
             Visit Stillwater Reserve (temporary jump)
           </button>
+          <div class="graphics-preset-control">
+            <div class="graphics-preset-row">
+              <label for="graphics-preset" class="eyebrow graphics-preset-label"
+                >Graphics</label
+              >
+              <div class="graphics-preset-select-wrap">
+                <select
+                  id="graphics-preset"
+                  name="graphics-preset"
+                  class="graphics-preset-select"
+                  aria-describedby="graphics-preset-caption"
+                >
+                  <option value="performance">Performance</option>
+                  <option value="high" selected>High</option>
+                  <option value="cinematic">Cinematic</option>
+                </select>
+              </div>
+            </div>
+            <p id="graphics-preset-caption" class="graphics-preset-caption">
+              Changing quality reloads the habitat before play.
+            </p>
+          </div>
           <div class="control-grid">
             <span><kbd>W A S D</kbd> Walk</span
             ><span><kbd>MOUSE</kbd> Look</span
