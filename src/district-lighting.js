@@ -33,17 +33,19 @@ function buildLightsBeginChunk() {
     `${DIR_LIGHT_INFO_SNIPPET}\n\t\tdirectLight.color *= districtDaylightFactor;`,
   );
   return /* glsl */ `
-float districtRadial = length( vDistrictWorldPos.xz );
-float districtS = ( districtRadial > 0.001 ) ? atan( vDistrictWorldPos.x, -vDistrictWorldPos.z ) * ${RADIUS.toFixed(1)} : 0.0;
-vec2 districtOutside = max(
-	vec2( ${DISTRICT_BOUNDS.minS.toFixed(1)} - districtS, ${DISTRICT_BOUNDS.minY.toFixed(1)} - vDistrictWorldPos.y ),
-	vec2( districtS - ${DISTRICT_BOUNDS.maxS.toFixed(1)}, vDistrictWorldPos.y - ${DISTRICT_BOUNDS.maxY.toFixed(1)} )
-);
-districtOutside = max( districtOutside, 0.0 );
-float districtBoxMask = 1.0 - smoothstep( 0.0, 14.0, length( districtOutside ) );
-float districtShellMask = smoothstep( ${innerMaskStart.toFixed(1)}, ${innerMaskEnd.toFixed(1)}, districtRadial ) * ( 1.0 - smoothstep( ${outerMaskStart.toFixed(1)}, ${outerMaskEnd.toFixed(1)}, districtRadial ) );
-float districtCoverage = districtBoxMask * districtShellMask;
-vec3 districtDaylightFactor = mix( vec3( 1.0 ), vec3( 0.045, 0.075, 0.12 ), districtCoverage * uDistrictEmergency );
+vec3 districtDaylightFactor = vec3(1.0);
+if (uDistrictEmergency > 0.0) {
+  float districtRadial = length(vDistrictWorldPos.xz);
+  float districtS = districtRadial > 0.001 ? atan(vDistrictWorldPos.x, -vDistrictWorldPos.z) * ${RADIUS.toFixed(1)} : 0.0;
+  vec2 districtOutside = max(
+    vec2(${DISTRICT_BOUNDS.minS.toFixed(1)} - districtS, ${DISTRICT_BOUNDS.minY.toFixed(1)} - vDistrictWorldPos.y),
+    vec2(districtS - ${DISTRICT_BOUNDS.maxS.toFixed(1)}, vDistrictWorldPos.y - ${DISTRICT_BOUNDS.maxY.toFixed(1)})
+  );
+  float districtBoxMask = 1.0 - smoothstep(0.0, 14.0, length(max(districtOutside, 0.0)));
+  float districtShellMask = smoothstep(${innerMaskStart.toFixed(1)}, ${innerMaskEnd.toFixed(1)}, districtRadial)
+    * (1.0 - smoothstep(${outerMaskStart.toFixed(1)}, ${outerMaskEnd.toFixed(1)}, districtRadial));
+  districtDaylightFactor = mix(vec3(1.0), vec3(0.045, 0.075, 0.12), districtBoxMask * districtShellMask * uDistrictEmergency);
+}
 ${expanded}
 #if defined( RE_IndirectDiffuse )
 	irradiance *= districtDaylightFactor;
@@ -66,14 +68,20 @@ districtWorldPos = modelMatrix * districtWorldPos;
 vDistrictWorldPos = districtWorldPos.xyz;
 `;
 
-export function createDistrictLighting(worldRoot, initialOnline) {
+export function createDistrictLighting(worldRoot, initialOnline, meridian) {
   const emergencyUniform = { value: initialOnline ? 0 : 1 };
-  const clonedMaterials = new Map();
+  // Shared materials may occur both inside and outside the pilot.
+  const standardMaterials = new Map();
+  const pilotMaterials = new Map();
 
-  function patchMaterial(sourceMat) {
+  function patchMaterial(sourceMat, pilot) {
     if (!isSupportedLitMaterial(sourceMat)) return sourceMat;
+    const clonedMaterials = pilot ? pilotMaterials : standardMaterials;
     let cloned = clonedMaterials.get(sourceMat);
     if (cloned) return cloned;
+    const glazing = pilot && meridian.preset !== "performance" && sourceMat.userData.meridianGlass;
+    const finish = Array.isArray(glazing) ? "panes" : glazing ? "glass" : "solid";
+    const cacheKey = pilot ? `${CACHE_KEY}|meridian-${meridian.preset}-${finish}` : CACHE_KEY;
 
     cloned = sourceMat.clone();
     if (sourceMat.userData?.nightGlow) {
@@ -114,16 +122,17 @@ export function createDistrictLighting(worldRoot, initialOnline) {
           "#include <lights_fragment_begin>",
           LIGHTS_FRAGMENT_BEGIN_PATCHED,
         );
+      if (pilot) meridian.patch(shader, glazing);
     };
 
     cloned.customProgramCacheKey = function customProgramCacheKey() {
       if (prevCustomCacheKey) {
-        return `${prevCustomCacheKey.call(this)}|${CACHE_KEY}`;
+        return `${prevCustomCacheKey.call(this)}|${cacheKey}`;
       }
       if (prevOnBeforeCompile) {
-        return `${prevOnBeforeCompile.toString()}|${CACHE_KEY}`;
+        return `${prevOnBeforeCompile.toString()}|${cacheKey}`;
       }
-      return CACHE_KEY;
+      return cacheKey;
     };
 
     clonedMaterials.set(sourceMat, cloned);
@@ -134,17 +143,18 @@ export function createDistrictLighting(worldRoot, initialOnline) {
     if (!node.isMesh) return;
     if ((node.layers.mask & 1) === 0 && node.layers.isEnabled(1)) return;
     if (!node.material) return;
+    const pilot = meridian?.affects(node);
 
     if (Array.isArray(node.material)) {
       let changed = false;
       const next = node.material.map((mat) => {
-        const patched = patchMaterial(mat);
+        const patched = patchMaterial(mat, pilot);
         if (patched !== mat) changed = true;
         return patched;
       });
       if (changed) node.material = next;
     } else {
-      const patched = patchMaterial(node.material);
+      const patched = patchMaterial(node.material, pilot);
       if (patched !== node.material) node.material = patched;
     }
   });

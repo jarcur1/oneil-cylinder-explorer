@@ -8,6 +8,7 @@ import {
 import { addSurfaceSign, surfacePos } from "./surface.js";
 import { attachFacadeNightGlow, tagNightSign } from "./atmosphere.js";
 import { TOWER } from "./city-layout.js";
+import { relief } from "./meridian-finishes.js";
 
 const addLitSurfaceSign = (...args) => tagNightSign(addSurfaceSign(...args));
 
@@ -92,6 +93,8 @@ export function createCityTower(parent) {
     opacity: 0.32,
     depthWrite: false,
   });
+  facadeMat.userData.meridianGlass = [12, 18, 0.38, 0.295];
+  glassMat.userData.meridianGlass = true;
   glassMat.userData.nightGlow = {
     baseEmissiveIntensity: 0,
     nightEmissiveIntensity: 0.25,
@@ -201,8 +204,14 @@ export function createCityTower(parent) {
   addCivicSolid(lobbyGroup, stoneWallMat, obstacles, 61.0, 35.0, 0.8, 26.0, 5.5, 0.0);
 
   // Glazed accent panels along the south lobby facade
-  addCivicBlock(lobbyGroup, glassMat, 40.0, 22.0, 8.0, 0.2, 3.4, 0.8);
-  addCivicBlock(lobbyGroup, glassMat, 56.0, 22.0, 8.0, 0.2, 3.4, 0.8);
+  addCivicBlock(lobbyGroup, glassMat, 40.0, 21.53, 8.0, 0.1, 3.4, 0.8);
+  addCivicBlock(lobbyGroup, glassMat, 56.0, 21.53, 8.0, 0.1, 3.4, 0.8);
+  const portal = [[48, 20.48, 7.6, 0.08, 0.09, 4.26]];
+  for (const s of [40, 56]) {
+    for (let j = -2; j <= 2; j++) portal.push([s + j * 2, 21.46, 0.11, 0.14, 3.4, 0.8]);
+    portal.push([s, 21.46, 8, 0.14, 0.12, 3.52]);
+  }
+  relief(lobbyGroup, gateBrassMat, portal);
 
   // -------------------------------------------------------------------------
   // Main Lift at Ground Lobby: Anchor s = 48, y = 35 (height 0)
@@ -276,6 +285,13 @@ export function createCityTower(parent) {
   // Mid-tier Cornice 2 at height 32 m
   addCivicSolid(bodyGroup, stoneWallMat, obstacles, 48.0, 35.0, 26.5, 26.5, 0.8, 31.6);
 
+  const mullions = [];
+  for (let j = 1; j < 12; j++) {
+    const offset = j * 26 / 12;
+    mullions.push([35 + offset, 21.91, 0.14, 0.32, 35.6, 5.8],
+      [34.9, 22 + offset, 0.34, 0.13, 35.6, 5.8]);
+  }
+  relief(bodyGroup, gateBrassMat, mullions);
   // Four corner vertical buttress piers (articulating the silhouette)
   addCivicSolid(
     bodyGroup,
@@ -490,6 +506,19 @@ export function createCityTower(parent) {
   // A deep petrol cap bridges the rear edges of both pylons. Its U-shaped
   // plan leaves the slot visible from the opposite wall as well as the ground.
   addCivicSolid(gateGroup, gateCapMat, obstacles, 50.5, 40.0, 15.0, 4.0, 2.05, 74.95);
+  const ribs = [];
+  const beacons = [];
+  for (const [s, top] of [[40.5, 80], [55.5, 75]]) {
+    for (const side of [-1, 1]) {
+      for (let i = -2; i <= 2; i++) {
+        ribs.push([s + i, 35 + side * 7, 0.38, 0.36, top - 49, 48.55]);
+      }
+      beacons.push([s, 35 + side * 7.2, 4.5, 0.1, 0.23, top - 1]);
+      ribs.push([s + side * 2.5, 35, 0.3, 14, 0.4, top - 0.5]);
+    }
+  }
+  relief(gateGroup, metalFrameMat, ribs);
+  relief(gateGroup, liftGlowMat, beacons);
 
   // =========================================================================
   // 5. PUBLIC ELEVATED SKYWALK & STREET LIFT
@@ -593,6 +622,19 @@ export function createCityTower(parent) {
   addCivicSolid(skywalkGroup, railingMat, obstacles, 50.4, 65.0, 0.2, 30.0, 1.1, 9.0);
 
   // -------------------------------------------------------------------------
+  const handrails = [];
+  const lights = [];
+  for (const y of [62.6, 67.4]) {
+    handrails.push([7.25, y, 76.5, 0.24, 0.09, 10.04]);
+    lights.push([7.25, y, 76.5, 0.23, 0.04, 9.15]);
+    for (let i = 0; i <= 30; i++) handrails.push([-30.9 + i * 2.54, y, 0.11, 0.23, 1.04, 9]);
+  }
+  for (const [s, y, length] of [[45.6, 56.25, 12.5], [45.6, 73.75, 12.5], [50.4, 65, 30]]) {
+    handrails.push([s, y, 0.24, length, 0.09, 10.04]);
+    lights.push([s, y, 0.23, length, 0.04, 9.15]);
+  }
+  relief(skywalkGroup, gateBrassMat, handrails);
+  relief(skywalkGroup, liftGlowMat, lights);
   // Skywalk Street Lift: Anchor s = 18, y = 65 at ground (0 m) and deck (9 m)
   // Lightweight 4-post frame with open south entry, no obstacle at center.
   // -------------------------------------------------------------------------

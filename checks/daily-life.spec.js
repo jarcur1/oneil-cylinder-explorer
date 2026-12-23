@@ -1,5 +1,69 @@
 import { test, expect } from "@playwright/test";
 
+test("a continuous walk from Meridian South through the market reaches Compass Court", async ({ page }) => {
+  await page.goto("/checks/world.html");
+  await page.waitForFunction(() => Boolean(window.__worldFixture));
+  const checkpoints = await page.evaluate(async () => {
+    const { RADIUS } = await import("/src/habitat.js");
+    const { STILLWATER_TRAM_STOPS } = await import("/src/tram-layout.js");
+    const { wrappedDeltaTheta } = await import("/src/cylinder-math.js");
+    const { player, step } = window.__worldFixture;
+    player.teleport(STILLWATER_TRAM_STOPS[0]);
+    const points = [];
+    function walk(keys, reached) {
+      for (const code of keys) window.dispatchEvent(new KeyboardEvent("keydown", { code }));
+      for (let i = 0; i < 360; i++) {
+        const state = step(1 / 30);
+        const s = wrappedDeltaTheta(state.theta, 0) * RADIUS;
+        if (reached(s, state.y)) {
+          points.push([s, state.y, state.grounded]);
+          break;
+        }
+      }
+      for (const code of keys) window.dispatchEvent(new KeyboardEvent("keyup", { code }));
+    }
+    walk(["KeyW"], (_, y) => y >= 347);
+    walk(["KeyW", "KeyD"], (s) => s >= 18.5);
+    walk(["KeyW"], (_, y) => y >= 356);
+    walk(["KeyW", "KeyD"], (s) => s >= 21);
+    walk(["KeyW"], (_, y) => y >= 405.5);
+    walk(["KeyA"], (s) => s <= 0.1);
+    walk(["KeyW"], (_, y) => y >= 450);
+    return points;
+  });
+  expect(checkpoints).toHaveLength(7);
+  expect(checkpoints[4][0]).toBeCloseTo(21, 0);
+  expect(Math.abs(checkpoints[6][0])).toBeLessThan(0.3);
+  expect(checkpoints.every(([, , grounded]) => grounded)).toBe(true);
+});
+
+test("garden foliage moves on simulation steps and holds still during a zero-step redraw", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 320 });
+  await page.goto("/checks/world.html");
+  await page.waitForFunction(() => Boolean(window.__worldFixture));
+  const result = await page.evaluate(async () => {
+    const { camera, renderer, render, world, player, layouts } = window.__worldFixture;
+    const { surfacePos, surfaceUp } = await import("/src/surface.js");
+    // Look down into a planted bed; no moving pedestrians or distant sky in frame.
+    camera.position.copy(surfacePos(19 / layouts.RADIUS, 382, 1.7));
+    camera.up.copy(surfaceUp(19 / layouts.RADIUS));
+    camera.lookAt(surfacePos(17.8 / layouts.RADIUS, 382, 0.24));
+    camera.fov = 28;
+    camera.updateProjectionMatrix();
+    const snapshot = () => {
+      render();
+      return renderer.domElement.toDataURL();
+    };
+    const before = snapshot();
+    const state = player.getState({});
+    for (let i = 1; i <= 30; i++) world.update(1 / 30, i / 30, state);
+    const after = snapshot();
+    world.update(0, 1e10, state);
+    return { moving: before !== after, frozen: snapshot() === after };
+  });
+  expect(result).toEqual({ moving: true, frozen: true });
+});
+
 test("market traffic follows Line 02, and Stillwater paths stay open", async ({ page }, testInfo) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 1200, height: 760 });

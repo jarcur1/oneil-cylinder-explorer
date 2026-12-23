@@ -10,6 +10,7 @@ import { RADIUS } from "../src/habitat.js";
 
 const viewport = { width: 1280, height: 800 };
 const hours = { noon: 12, dusk: 19.75, night: 23 };
+const showcase = process.argv.includes("--showcase");
 // Fixed [arc metres, world Y, height] coordinates, independent of future layout changes.
 const views = [
   ["meridian-south", [13.8, 337.3, 2.3], [21, 359, 1.4]],
@@ -25,8 +26,34 @@ const views = [
   ["greenway-control", [0, -475, 1.7], [0, -450, 2.5]],
   ["midtown-control", [0, -25, 1.7], [0, 10, 5]],
 ];
+if (showcase) views.push(["across-away", [-12, 518.3, 10.7], [Math.PI * RADIUS - 100, 362, 2.3]]);
+if (process.argv.includes("--architecture") || process.argv.includes("--gardens")) {
+  views.push(
+    ["dial", [-11, 440, 22], [0, 450, 0]],
+    ["harvest", [22, 371, 1.7], [28, 373, 1.8]],
+    ["axle", [22, 383, 1.7], [28, 385, 1.8]],
+    ["roastery", [22, 395, 1.7], [28, 397, 1.8]],
+    ["exchange", [67, 444, 2], [83, 448, 8]],
+    ["tower-portal", [47, 466, 1.7], [48, 477, 4]],
+    ["gate", [12, 438, 31], [48, 490, 51]],
+    ["skywalk-rail", [-8, 520, 10.7], [18, 520, 10]],
+  );
+}
+if (process.argv.includes("--gardens")) {
+  views.push(
+    ["arrival-garden", [20, 359, 1.7], [16, 377, 3]],
+    ["market-verge", [21, 379, 1.6], [15, 385, 2.4]],
+    ["balcony-gardens", [26, 395, 7], [37, 407, 10]],
+    ["promenade", [1.5, 418, 1.7], [0, 445, 2.6]],
+    ["market-walkers", [19.7, 380.6, 1.35], [21, 382.65, 0.94]],
+    ["court-walkers", [-8, 445.7, 1.45], [-6.7, 443, 1.1]],
+  );
+}
 const route = { s: 21, y: 365, yaw: 0, hour: 12, dt: 1 / 30, warmup: 30, samples: 120 };
-const output = process.argv[2] || `test-results/meridian-${Date.now()}`;
+const meridian = process.env.MERIDIAN_LIGHTING || "high";
+assert(["off", "performance", "high", "cinematic"].includes(meridian));
+const query = `?meridian=${meridian}`;
+const output = process.argv.slice(2).find((arg) => !arg.startsWith("--")) || `test-results/meridian-${Date.now()}`;
 const file = (name) => path.join(output, name);
 // Never overwrite a previous run, including the original reference set.
 await mkdir(path.dirname(output), { recursive: true });
@@ -59,7 +86,7 @@ async function frame([name, from, toward]) {
 
 // Run once for timing, separately for video. No screenshots, encoding or Node
 // round trips during sampling. Fixed simulation steps keep the route comparable.
-async function walk({ route, record }) {
+async function walk({ route, record, elevated = false }) {
   const f = window.__worldFixture;
   const { renderer } = f;
   const tick = () => new Promise(requestAnimationFrame);
@@ -73,10 +100,20 @@ async function walk({ route, record }) {
     recorder.start();
   }
   const samples = [];
+  const surface = elevated ? await import("/src/surface.js") : null;
   let last = await tick();
   let state;
   for (let i = 0; i < route.warmup + route.samples; i++) {
-    state = f.step(route.dt, { render: true });
+    state = f.step(route.dt, { render: !elevated });
+    if (elevated) {
+      // A separate moving camera pass along the Skywalk, not a controller
+      // traversal. The player remains still, with no keyboard input.
+      const angle = (-12 + 24 * i / (route.warmup + route.samples - 1)) / f.layouts.RADIUS;
+      f.camera.position.copy(surface.surfacePos(angle, 520, 10.7));
+      f.camera.up.copy(surface.surfaceUp(angle));
+      f.camera.lookAt(surface.surfacePos(12 / f.layouts.RADIUS, 450, 7));
+      f.render();
+    }
     const { render, memory } = renderer.info;
     let now = await tick();
     // Limit playback speed on fast displays; never throttle measured frames.
@@ -108,7 +145,10 @@ async function capture(browser, baseURL) {
   page.setDefaultTimeout(120_000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  page.on("console", (message) => {
+    if (message.type() === "error" && /shader|webgl/i.test(message.text())) errors.push(message.text());
+  });
+  await page.goto(`/${query}`);
   await page.locator("#start-city:enabled").waitFor();
   const readyMs = await page.evaluate(() => performance.now());
   await page.locator("#start-city").click();
@@ -116,7 +156,7 @@ async function capture(browser, baseURL) {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.screenshot({ path: file("hud.jpg"), quality: 96 });
   const fixture = async () => {
-    await page.goto("/checks/world.html");
+    await page.goto(`/checks/world.html${query}`);
     await page.waitForFunction(() => Boolean(window.__worldFixture));
   };
   await fixture();
@@ -130,7 +170,7 @@ async function capture(browser, baseURL) {
   const environment = {
     browser: `Chromium ${browser.version()}`, os: `${os.platform()} ${os.release()} ${os.arch()}`,
     cpu: os.cpus()[0].model, logicalCores: os.cpus().length, ramGiB: Math.round(os.totalmem() / 2 ** 30),
-    viewport, ...graphics, readyMs,
+    viewport, ...graphics, readyMs, meridian,
   };
   console.log(environment);
   async function run(record) {
@@ -153,6 +193,16 @@ async function capture(browser, baseURL) {
     summary[key] = { median: percentile(0.5), p95: percentile(0.95), peak: values.at(-1) };
   }
   console.table(summary);
+  let elevated;
+  if (showcase) {
+    await fixture();
+    await page.evaluate(() => window.__worldFixture.setHour(12));
+    elevated = (await page.evaluate(walk, { route, record: false, elevated: true })).samples;
+  }
+  if (process.argv.includes("--timing-only")) {
+    assert.deepEqual(errors, []);
+    return { environment, route, endY, summary, samples, elevated };
+  }
   await fixture();
   const frames = {};
   for (const [phase, hour] of Object.entries(hours)) {
@@ -177,14 +227,14 @@ async function capture(browser, baseURL) {
     walk: "Fresh world fixture per pass, hold W north. RAF intervals, fixed simulation steps. Separate VP8 recording.",
     readyMs: "Navigation start to enabled Meridian entry observed by Playwright on local Vite.",
   };
-  return { environment, scene, hours, views, frames, route, endY, summary, samples };
+  return { environment, scene, hours, views, frames, route, endY, summary, samples, elevated };
 }
 
 function gallery({ summary, environment }) {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Meridian · Reference views</title><style>
 body{background:#102023;color:#f5f0df;font:16px/1.5 system-ui;margin:3vw}h1{margin-bottom:0}h2{font-size:1.15rem;text-transform:capitalize}a{color:#abe6c8}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem}img,video{width:100%;display:block}p{max-width:85ch}
-</style><h1>Meridian · Reference views</h1>
+</style><h1>Meridian · ${meridian} lighting</h1>
 <p>1280 × 800 · ${environment.browser} · ${summary.ms.median.toFixed(1)} ms median / ${summary.ms.p95.toFixed(1)} ms p95 on the market walk · <a href="capture.json">Hardware, cameras and measurements</a></p>
 <p>${environment.backend.replaceAll("&", "&amp;").replaceAll("<", "&lt;")} · ${(environment.readyMs / 1000).toFixed(2)} s to entry · ${summary.calls.p95} calls / ${summary.triangles.p95} triangles at p95 · ${summary.textures.peak} peak textures</p>
 <p>Each row shows noon, 19:45 and 23:00. Open any still at full resolution. The HUD uses the real app’s starting clock. Video is a separate pass, not the timing sample.</p>
@@ -203,8 +253,8 @@ try {
   browser = await chromium.launch({ channel, ...launchOptions });
   const report = await capture(browser, server.resolvedUrls.local[0]);
   await writeFile(file("capture.json"), JSON.stringify(report, null, 2) + "\n");
-  await writeFile(file("index.html"), gallery(report));
-  console.log(path.resolve(file("index.html")));
+  if (report.frames) await writeFile(file("index.html"), gallery(report));
+  console.log(path.resolve(file(report.frames ? "index.html" : "capture.json")));
 } finally {
   await browser?.close();
   await server.close();

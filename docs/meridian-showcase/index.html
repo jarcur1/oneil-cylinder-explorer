@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meridian · Showcase</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0b191b;
+  --panel: #122b2e;
+  --line: rgba(171, 230, 200, 0.14);
+  --line-strong: rgba(171, 230, 200, 0.32);
+  --ink: #f5f0df;
+  --muted: #a6b9b3;
+  --mint: #abe6c8;
+  --void: #071214;
+  --radius: 14px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 88% -8%, rgba(171, 230, 200, 0.10), transparent 62%),
+    radial-gradient(760px 400px at 0% 0%, rgba(233, 185, 121, 0.06), transparent 58%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--ink);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--mint); }
+a:focus-visible, select:focus-visible, video:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+.masthead {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(28px, 5vw, 56px) clamp(18px, 4vw, 40px) clamp(20px, 3vw, 30px);
+}
+.masthead-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 20px 32px;
+}
+.intro { max-width: 72ch; }
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--mint);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+h1 {
+  margin: 0 0 12px;
+  font-size: clamp(1.9rem, 4.4vw, 2.9rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.04;
+}
+.lede {
+  margin: 0;
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: clamp(0.95rem, 1.4vw, 1.04rem);
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 4px;
+}
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 15px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgba(18, 43, 46, 0.72);
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+.button-link:hover {
+  border-color: var(--mint);
+  background: rgba(171, 230, 200, 0.08);
+  color: var(--mint);
+}
+.controls-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: rgba(11, 25, 27, 0.88);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.controls {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 12px clamp(18px, 4vw, 40px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+}
+.controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+select {
+  appearance: auto;
+  min-width: 10.5rem;
+  padding: 7px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+}
+select:hover { border-color: var(--mint); }
+.status {
+  margin: 0 0 0 auto;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+main {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(26px, 4vw, 44px) clamp(18px, 4vw, 40px) clamp(44px, 6vw, 72px);
+}
+section + section { margin-top: clamp(36px, 5vw, 60px); }
+.section-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.section-head h2 {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.4vw, 1.6rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.section-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.stack { display: grid; gap: 22px; }
+.card {
+  padding: clamp(14px, 2vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, rgba(22, 50, 54, 0.72), rgba(16, 38, 41, 0.86));
+  box-shadow: 0 18px 44px -28px rgba(0, 0, 0, 0.85);
+}
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 12px;
+}
+.card-head h3 {
+  margin: 0;
+  font-size: 1.06rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.view-id {
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(7, 18, 20, 0.5);
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+}
+.blurb {
+  margin: -2px 0 12px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: clamp(12px, 1.8vw, 20px);
+}
+.pair-solo { grid-template-columns: minmax(0, 1fr); }
+.shot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+}
+.frame {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--void);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+.frame:hover {
+  border-color: var(--mint);
+  box-shadow: 0 0 0 1px rgba(171, 230, 200, 0.22);
+}
+.frame:hover img { transform: scale(1.012); }
+.media {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #000;
+  object-fit: cover;
+}
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.caption-info {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.tag-before {
+  background: rgba(171, 230, 200, 0.05);
+  color: #b8c7c2;
+}
+.tag-after {
+  border-color: rgba(171, 230, 200, 0.42);
+  background: rgba(171, 230, 200, 0.12);
+  color: var(--mint);
+}
+.caption-text {
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.full {
+  border-bottom: 1px solid transparent;
+  color: var(--mint);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.18s ease;
+}
+.full:hover { border-color: var(--mint); }
+.note {
+  margin: 0 0 22px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: rgba(18, 43, 46, 0.7);
+  color: var(--muted);
+}
+footer {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 18px clamp(18px, 4vw, 40px) 48px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+footer p { margin: 0; max-width: 95ch; }
+footer code { color: var(--ink); }
+@media (max-width: 760px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .status { width: 100%; margin-left: 0; }
+  .controls label { flex: 1 1 12rem; justify-content: space-between; }
+  select { flex: 1 1 auto; min-width: 0; }
+  .links { padding-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="intro">
+      <p class="eyebrow">New Dawn · District pilot</p>
+      <h1>Meridian showcase</h1>
+      <p class="lede">Start with the market at night, then compare the glass at Lantern Court at noon. Choose a preset and time below. Open any frame for a closer look.</p>
+    </div>
+    <nav class="links" aria-label="Related files">
+      <a class="button-link" href="report.md">Measurement report</a>
+      <a class="button-link" href="../meridian-reference/index.html">Reference gallery</a>
+    </nav>
+  </div>
+</header>
+
+<div class="controls-bar">
+  <div class="controls">
+    <label for="preset">Preset
+      <select id="preset" name="preset">
+        <option value="performance">Performance</option>
+        <option value="high" selected>High</option>
+        <option value="cinematic">Cinematic</option>
+      </select>
+    </label>
+    <label for="phase">Clock
+      <select id="phase" name="phase">
+        <option value="noon" selected>Noon · 12:00</option>
+        <option value="dusk">Dusk · 19:45</option>
+        <option value="night">Night · 23:00</option>
+      </select>
+    </label>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </div>
+</div>
+
+<main>
+  <noscript>
+    <p class="note">This comparison gallery needs JavaScript to switch presets and clock times. The default preset images are in <code>high/</code>; the reference frames are in <code>../meridian-reference/</code>.</p>
+  </noscript>
+
+  <section aria-labelledby="stills-title">
+    <div class="section-head">
+      <h2 id="stills-title">Views</h2>
+      <p>Twelve matched viewpoints and a new view of Stillwater from the Skywalk.</p>
+    </div>
+    <div id="stills" class="stack"></div>
+  </section>
+
+  <section aria-labelledby="hud-title">
+    <div class="section-head">
+      <h2 id="hud-title">HUD</h2>
+      <p>Arrival screen from the live app, paired reference and after.</p>
+    </div>
+    <div id="hud" class="stack"></div>
+  </section>
+
+  <section aria-labelledby="walk-title">
+    <div class="section-head">
+      <h2 id="walk-title">Walk</h2>
+      <p>Same route north through the market at noon. Playback speed can vary with frame pacing.</p>
+    </div>
+    <div id="walk" class="stack"></div>
+  </section>
+</main>
+
+<footer>
+  <p>What would you keep, change or remove? Note the viewpoint, preset and clock time when sharing feedback.</p>
+</footer>
+
+<script>
+(() => {
+  const PRESETS = [
+    { id: "performance", label: "Performance" },
+    { id: "high", label: "High" },
+    { id: "cinematic", label: "Cinematic" },
+  ];
+
+  const PHASES = [
+    { id: "noon", label: "Noon", time: "12:00" },
+    { id: "dusk", label: "Dusk", time: "19:45" },
+    { id: "night", label: "Night", time: "23:00" },
+  ];
+
+  // The twelve #26 baseline views, in checks/meridian-baseline.js order.
+  const VIEWS = [
+    { id: "meridian-south", label: "Meridian South" },
+    { id: "market", label: "Market" },
+    { id: "lantern-court", label: "Lantern Court" },
+    { id: "compass-court", label: "Compass Court" },
+    { id: "library", label: "Library" },
+    { id: "skywalk", label: "Skywalk" },
+    { id: "skyroom", label: "Skyroom" },
+    { id: "stillwater", label: "Stillwater" },
+    { id: "lens", label: "Lens" },
+    { id: "sunline", label: "Sunline" },
+    { id: "greenway-control", label: "Greenway Control" },
+    { id: "midtown-control", label: "Midtown Control" },
+  ];
+
+  const EXTRA_VIEW = {
+    id: "across-away",
+    label: "Across Away",
+    blurb: "After-only view: Meridian looking up at Stillwater.",
+  };
+
+  const presetSelect = document.getElementById("preset");
+  const phaseSelect = document.getElementById("phase");
+  const status = document.getElementById("status");
+
+  function make(tag, className, attrs) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (attrs) {
+      for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
+    }
+    return element;
+  }
+
+  function stillMedia(label) {
+    const frame = make("a", "frame", { "data-url": "", target: "_blank", rel: "noopener" });
+    const img = make("img", "", {
+      alt: label,
+      width: "1280",
+      height: "800",
+      loading: "lazy",
+      decoding: "async",
+    });
+    frame.append(img);
+    return frame;
+  }
+
+  function buildShot({ kind, side, view = "", label, title, only = false }) {
+    const figure = make("figure", "shot");
+    figure.dataset.kind = kind;
+    figure.dataset.side = side;
+    figure.dataset.view = view;
+    figure.dataset.label = label;
+    if (only) figure.dataset.only = "true";
+
+    const tag = make("span", "tag " + (side === "before" ? "tag-before" : "tag-after"));
+    if (side === "before") {
+      tag.textContent = "Before · Reference";
+    } else {
+      tag.dataset.role = "after-tag";
+      tag.textContent = only ? "After only" : "After";
+    }
+
+    const info = make("span", "caption-info");
+    info.append(tag);
+
+    if (kind === "still") {
+      const phase = make("span", "caption-text");
+      phase.dataset.role = "phase";
+      info.append(phase);
+      figure.append(stillMedia(label));
+    } else if (kind === "hud") {
+      const text = make("span", "caption-text");
+      text.textContent = title;
+      info.append(text);
+      figure.append(stillMedia(label));
+    } else {
+      const text = make("span", "caption-text");
+      text.textContent = title;
+      info.append(text);
+
+      const video = make("video", "media", {
+        controls: "",
+        muted: "",
+        playsinline: "",
+        preload: "metadata",
+        "aria-label": (side === "before" ? "Reference" : "After") + " " + label,
+      });
+      video.muted = true;
+      figure.append(video);
+    }
+
+    const caption = make("figcaption", "caption");
+    const link = make("a", "full", {
+      "data-url": "",
+      href: "#",
+      target: "_blank",
+      rel: "noopener",
+    });
+    link.textContent = kind === "walk" ? "Open video" : "Full resolution";
+    caption.append(info, link);
+    figure.append(caption);
+    return figure;
+  }
+
+  function buildViewCard(view, { solo = false, blurb = "" } = {}) {
+    const card = make("article", "card" + (solo ? " card-solo" : ""));
+    const head = make("header", "card-head");
+    const heading = make("h3");
+    heading.textContent = view.label;
+    const id = make("code", "view-id");
+    id.textContent = view.id;
+    head.append(heading, id);
+    card.append(head);
+
+    if (blurb) {
+      const p = make("p", "blurb");
+      p.textContent = blurb;
+      card.append(p);
+    }
+
+    const pair = make("div", "pair" + (solo ? " pair-solo" : ""));
+    if (!solo) {
+      pair.append(buildShot({
+        kind: "still", side: "before", view: view.id, label: view.label, title: view.label,
+      }));
+    }
+    pair.append(buildShot({
+      kind: "still", side: "after", view: view.id, label: view.label, title: view.label, only: solo,
+    }));
+    card.append(pair);
+    return card;
+  }
+
+  const stills = document.getElementById("stills");
+  for (const view of VIEWS) stills.append(buildViewCard(view));
+  stills.append(buildViewCard(EXTRA_VIEW, { solo: true, blurb: EXTRA_VIEW.blurb }));
+
+  function buildPairCard({ heading, id, blurb, kind, shots }) {
+    const card = make("article", "card");
+    const head = make("header", "card-head");
+    const title = make("h3");
+    title.textContent = heading;
+    const code = make("code", "view-id");
+    code.textContent = id;
+    head.append(title, code);
+    card.append(head);
+
+    if (blurb) {
+      const p = make("p", "blurb");
+      p.textContent = blurb;
+      card.append(p);
+    }
+
+    const pair = make("div", "pair");
+    for (const shot of shots) pair.append(buildShot({ kind, ...shot }));
+    card.append(pair);
+    return card;
+  }
+
+  document.getElementById("hud").append(buildPairCard({
+    heading: "Arrival HUD",
+    id: "hud",
+    blurb: "Meridian arrival with the in-game HUD; the reference frame uses the real app’s starting clock.",
+    kind: "hud",
+    shots: [
+      { side: "before", label: "Meridian arrival with HUD", title: "Meridian arrival with HUD" },
+      { side: "after", label: "Meridian arrival with HUD", title: "Meridian arrival with HUD" },
+    ],
+  }));
+
+  document.getElementById("walk").append(buildPairCard({
+    heading: "Market walk",
+    id: "walk",
+    blurb: "Hold W north from the market. Timing and video recording are separate passes.",
+    kind: "walk",
+    shots: [
+      { side: "before", label: "Market walk", title: "Hold W north along the market" },
+      { side: "after", label: "Market walk", title: "Hold W north along the market" },
+    ],
+  }));
+
+  function srcFor(figure, preset, phase) {
+    const { kind, side, view } = figure.dataset;
+    const dir = side === "before" ? "../meridian-reference" : preset.id;
+    if (kind === "still") return dir + "/" + view + "-" + phase.id + ".jpg";
+    if (kind === "hud") return dir + "/hud.jpg";
+    return dir + "/walk.webm";
+  }
+
+  function apply() {
+    const preset = PRESETS.find((p) => p.id === presetSelect.value) || PRESETS.find((p) => p.id === "high");
+    const phase = PHASES.find((p) => p.id === phaseSelect.value) || PHASES[0];
+
+    for (const figure of document.querySelectorAll("figure.shot")) {
+      const { kind, side } = figure.dataset;
+      const url = srcFor(figure, preset, phase);
+
+      for (const link of figure.querySelectorAll("a[data-url]")) link.href = url;
+
+      const afterTag = figure.querySelector('[data-role="after-tag"]');
+      if (afterTag) {
+        const prefix = figure.dataset.only === "true" ? "After only" : "After";
+        afterTag.textContent = prefix + " · " + preset.label;
+      }
+
+      const phaseText = figure.querySelector('[data-role="phase"]');
+      if (phaseText) phaseText.textContent = phase.label + " · " + phase.time;
+
+      if (kind === "walk") {
+        const video = figure.querySelector("video");
+        if (video.getAttribute("src") !== url) {
+          video.src = url;
+          video.load();
+        }
+      } else {
+        const img = figure.querySelector("img");
+        if (img.getAttribute("src") !== url) img.src = url;
+        const sideText = side === "before" ? "reference" : preset.label + " after";
+        const phaseText = kind === "still" ? ", " + phase.label : "";
+        img.alt = figure.dataset.label + " — " + sideText + phaseText;
+      }
+    }
+
+    status.textContent = preset.label + " · " + phase.time + " · " + (preset.id === "performance" ? "Simplified planting, no reflections" : "Reflections on");
+  }
+
+  presetSelect.addEventListener("change", apply);
+  phaseSelect.addEventListener("change", apply);
+  apply();
+})();
+</script>
+</body>
+</html>
