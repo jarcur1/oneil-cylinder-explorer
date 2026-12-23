@@ -79,7 +79,7 @@ export function createDistrictLighting(worldRoot, initialOnline, meridian) {
     const clonedMaterials = pilot ? pilotMaterials : standardMaterials;
     let cloned = clonedMaterials.get(sourceMat);
     if (cloned) return cloned;
-    const glazing = pilot && meridian.preset !== "performance" && sourceMat.userData.meridianGlass;
+    const glazing = pilot && meridian.reflections && sourceMat.userData.meridianGlass;
     const finish = Array.isArray(glazing) ? "panes" : glazing ? "glass" : "solid";
     const cacheKey = pilot ? `${CACHE_KEY}|meridian-${meridian.preset}-${finish}` : CACHE_KEY;
 

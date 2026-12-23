@@ -6,6 +6,7 @@ import { createLibrary } from "./library.js";
 import { LIBRARY_LAYOUT } from "./library-layout.js";
 import { addMeridianPlaza } from "./meridian-plaza.js";
 import { pave, relief } from "./meridian-finishes.js";
+import { finishSurface } from "./surface-finishes.js";
 import { addMeridianGardens } from "./meridian-gardens.js";
 import {
   setSurfaceMatrix,
@@ -361,9 +362,10 @@ export function createCityStreets(parent, performanceMode = false) {
   addSurfacePatch(pavingGroup, mats.promenadePaving, 0, -87.5, 12, 15, 0.045);
   addSurfacePatch(pavingGroup, mats.curbStone, -6.5, -95, 1.2, 30, 0.052);
   addSurfacePatch(pavingGroup, mats.curbStone, 6.5, -95, 1.2, 30, 0.052);
-  addSurfacePatch(pavingGroup, mats.turf, -11.0, -95, 7.0, 28, 0.035);
-  addSurfacePatch(pavingGroup, mats.turf, 11.0, -95, 7.0, 28, 0.035);
-  addSurfacePatch(pavingGroup, mats.turf, 16.75, -84, 4.5, 12, 0.035);
+  const groundCover = mats.turf.clone();
+  addSurfacePatch(pavingGroup, groundCover, -11.0, -95, 7.0, 28, 0.035);
+  addSurfacePatch(pavingGroup, groundCover, 11.0, -95, 7.0, 28, 0.035);
+  addSurfacePatch(pavingGroup, groundCover, 16.75, -84, 4.5, 12, 0.035);
 
   // Transition Gateway Pylons at y = -81 (outside s[-5, 5])
   addSurfaceBox(
@@ -427,8 +429,8 @@ export function createCityStreets(parent, performanceMode = false) {
   addSurfacePatch(pavingGroup, mats.promenadePaving, 0, -50, 12, 60, 0.045);
   addSurfacePatch(pavingGroup, mats.curbStone, -6.6, -50, 1.2, 60, 0.052);
   addSurfacePatch(pavingGroup, mats.curbStone, 6.6, -50, 1.2, 60, 0.052);
-  addSurfacePatch(pavingGroup, mats.turf, -14.0, -50, 12, 56, 0.035);
-  addSurfacePatch(pavingGroup, mats.turf, 14.0, -50, 12, 56, 0.035);
+  addSurfacePatch(pavingGroup, groundCover, -14.0, -50, 12, 56, 0.035);
+  addSurfacePatch(pavingGroup, groundCover, 14.0, -50, 12, 56, 0.035);
 
   // --- Central Civic Plaza centered at s = 0, y = -5 ---
   addMeridianPlaza(pavingGroup);
@@ -449,8 +451,8 @@ export function createCityStreets(parent, performanceMode = false) {
   addSurfacePatch(pavingGroup, mats.promenadePaving, 0, 107.5, 12, 35, 0.045);
   addSurfacePatch(pavingGroup, mats.curbStone, -6.6, 67.5, 1.2, 115, 0.052);
   addSurfacePatch(pavingGroup, mats.curbStone, 6.6, 67.5, 1.2, 115, 0.052);
-  addSurfacePatch(pavingGroup, mats.turf, -14.0, 35, 12, 45, 0.035);
-  addSurfacePatch(pavingGroup, mats.turf, 14.0, 35, 12, 45, 0.035);
+  addSurfacePatch(pavingGroup, groundCover, -14.0, 35, 12, 45, 0.035);
+  addSurfacePatch(pavingGroup, groundCover, 14.0, 35, 12, 45, 0.035);
 
   // --- Side Streets & Building Access Lanes ---
   // North cross-street along y = 65 (West to Housing s[-31, -6]; East to Skywalk Lift s[6, 26])
@@ -1631,5 +1633,6 @@ export function createCityStreets(parent, performanceMode = false) {
   }
 
   pave(pavingGroup, [mats.streetPaving, mats.promenadePaving]);
+  if (!performanceMode) finishSurface(pavingGroup, [groundCover], "planted");
   return { obstacles, update, lampLocations, treeLocations };
 }

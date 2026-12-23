@@ -97,16 +97,9 @@
         MIDTOWN_LAYOUT,
         inMidtown,
       } from "../src/midtown-layout.js";
-      const renderer = new THREE.WebGLRenderer({ antialias: true });
-      renderer.setPixelRatio(1);
-      renderer.setSize(window.innerWidth || 800, window.innerHeight || 600);
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.15;
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      renderer.shadowMap.autoUpdate = false;
-      renderer.shadowMap.needsUpdate = true;
+      import { createRenderer, graphicsSettings } from "../src/graphics.js";
+      const settings = graphicsSettings(location.search);
+      const renderer = createRenderer(settings.graphics, innerWidth, innerHeight, devicePixelRatio);
       document.getElementById("viewport").appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
@@ -118,9 +111,7 @@
       );
       scene.add(camera);
 
-      const world = createWorld(scene, camera, {}, {
-        meridian: new URLSearchParams(location.search).get("meridian"),
-      });
+      const world = createWorld(scene, camera, {}, settings);
       for (const child of camera.children) {
         child.traverse((node) => node.layers.enable(1));
       }

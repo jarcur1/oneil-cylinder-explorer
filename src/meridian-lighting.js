@@ -7,7 +7,6 @@ import { surfacePos } from "./surface.js";
 const LEFT = -120;
 const SOUTH = -120;
 const SPAN = 256;
-const RESOLUTION = { performance: 512, high: 1024, cinematic: 2048 };
 
 function bakeDeck(size, streets, tower, market, lamps) {
   const pixels = new Uint8Array(size * size * 4);
@@ -85,7 +84,9 @@ function addLampBloom(parent, lamps, night) {
       varying float visibility;
       void main() {
         vec4 center = modelViewMatrix * instanceMatrix[3];
-        visibility = smoothstep(0.4, 2.0, -center.z) * (1.0 - smoothstep(80.0, 185.0, -center.z));
+        // Fade by projected size, so zooming the Lens restores distant detail.
+        float distanceAt75 = -center.z * 1.3032254 / projectionMatrix[1][1];
+        visibility = smoothstep(0.4, 2.0, -center.z) * (1.0 - smoothstep(80.0, 185.0, distanceAt75));
         center.xy += position.xy * instanceMatrix[0].x;
         gl_Position = projectionMatrix * center;
         offset = position.xy * 2.0;
@@ -234,17 +235,17 @@ const glassField = /* glsl */ `
     * mix(vec3(1.0), vec3(0.065, 0.1, 0.17), meridianNight) * pane;
 `;
 
-export function createMeridianLighting(parent, quality, streets, tower, market, obstacles) {
-  if (quality === "off") return null;
-  const preset = Object.hasOwn(RESOLUTION, quality) ? quality : "high";
+export function createMeridianLighting(parent, graphics, streets, tower, market, obstacles) {
+  const preset = graphics.id;
   const lamps = streets.lampLocations.map(({ s, y }) => [s, y, 4.275]);
   for (const [s, y, base, , , height] of market.globes) lamps.push([s, y, base + height / 2]);
-  const deck = bakeDeck(RESOLUTION[preset], streets, tower, market, lamps);
-  const hull = preset === "performance" ? null : bakeHull(obstacles);
+  const deck = bakeDeck(graphics.occlusionSize, streets, tower, market, lamps);
+  const hull = graphics.reflections ? bakeHull(obstacles) : null;
   const night = { value: 0 };
-  const bloom = preset === "performance" ? null : addLampBloom(parent, lamps, night);
+  const bloom = graphics.bloom ? addLampBloom(parent, lamps, night) : null;
   return {
     preset,
+    reflections: graphics.reflections,
     affects(node) {
       // Actors share instanced batches across districts; the deck UV mask
       // fades their contribution at the boundary. Leave global terrain alone.
