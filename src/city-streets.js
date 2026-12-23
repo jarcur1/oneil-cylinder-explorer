@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RADIUS } from "./habitat.js";
 import { addCivicBlock, addCivicSolid, createFacadeMaterial } from "./civic-primitives.js";
 import { attachFacadeNightGlow, tagNightSign } from "./atmosphere.js";
@@ -127,6 +128,18 @@ function createStreetDisplayMaterial(style) {
     nightEmissiveIntensity: 0.6,
   };
   return material;
+}
+
+// Only untransformed, opaque patches/prisms already authored in group space.
+// Leave instanced relief, signage and the collision descriptions alone.
+function batchBlocks(group, materials) {
+  for (const material of materials) {
+    const blocks = group.children.filter(child => child.material === material && !child.isInstancedMesh);
+    if (blocks.length < 2) continue;
+    const geometry = mergeGeometries(blocks.map(block => block.geometry));
+    group.remove(...blocks);
+    group.add(new THREE.Mesh(geometry, material));
+  }
 }
 
 /**
@@ -972,6 +985,7 @@ export function createCityStreets(parent, performanceMode = false) {
   for (const y of [-49.18, -48.82]) {
     addCivicBlock(frontage, mats.brassAccent, 37.54, y, 0.1, 0.07, 0.55, 1.35);
   }
+  batchBlocks(frontage, [entryStone, mats.bronzeMetal, mats.brassAccent]);
   const signCanvas = document.createElement("canvas");
   signCanvas.width = 512;
   signCanvas.height = 48;
@@ -1632,6 +1646,7 @@ export function createCityStreets(parent, performanceMode = false) {
     ringMesh2.rotation.z -= dt * 0.033;
   }
 
+  batchBlocks(pavingGroup, [mats.streetPaving, mats.promenadePaving, mats.curbStone, groundCover]);
   pave(pavingGroup, [mats.streetPaving, mats.promenadePaving]);
   if (!performanceMode) finishSurface(pavingGroup, [groundCover], "planted");
   return { obstacles, update, lampLocations, treeLocations };

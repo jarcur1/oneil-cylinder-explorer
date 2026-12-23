@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New Dawn · Sunline inspection</title>
+<style>
+  :root { color-scheme:dark; background:#091719; color:#f5f0df; font:16px/1.5 system-ui,sans-serif }
+  body { max-width:1440px; margin:auto; padding:clamp(16px,3vw,40px) }
+  header, form { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px }
+  h1 { font-size:clamp(28px,4vw,52px); font-weight:500; margin:0; letter-spacing:-.045em }
+  small, label { display:block; text-transform:uppercase; letter-spacing:.13em; font-weight:650; font-size:11px; color:#abe6c8 }
+  select { width:100%; border:1px solid #345356; border-radius:5px; background:#122b2e; padding:9px; margin-top:6px; font:15px system-ui }
+  :focus-visible { outline:2px solid #d5f58e; outline-offset:3px }
+  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,490px),1fr)); gap:18px; margin-top:24px }
+  figure { margin:0; background:#122b2e; border-radius:10px; overflow:hidden }
+  img { width:100%; aspect-ratio:8/5; display:block }
+  figcaption { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 16px; padding:10px 16px; color:#b3c7c2; font-size:14px }
+  strong { color:#f5f0df; font-size:16px }
+  p { color:#a6b9b3; margin:14px 0 0; font-size:14px }
+</style>
+<header>
+  <div><small>New Dawn &nbsp; / &nbsp; Engineering &nbsp; / &nbsp; SL-02</small><h1>Sunline inspection</h1></div>
+  <form>
+    <label>View<select id="view">
+      <option value="ground">Greenway · looking up</option><option value="greenway">Greenway · street</option>
+      <option value="joint">Reflector joint</option><option value="axial">Trolley · forward</option>
+      <option value="panel">Trolley · service bay</option><option value="skyroom">Meridian · Skyroom</option>
+      <option value="lens">Stillwater · Lens</option>
+    </select></label>
+    <label>Hour<select id="time">
+      <option value="dawn">06:15 · Dawn</option><option value="noon">12:00 · Noon</option>
+      <option value="dusk" selected>19:45 · Dusk</option><option value="night">23:00 · Night</option>
+    </select></label>
+    <label>Graphics<select id="tier">
+      <option value="performance">Performance</option><option value="high" selected>High</option><option value="cinematic">Cinematic</option>
+    </select></label>
+  </form>
+</header>
+<p>Compare the same sightline through the repair. Open a frame to inspect it. The other eight sections stay online.</p>
+<main></main>
+<script src="frames.js"></script>
+<script>
+  const controls = document.querySelector('form');
+  const stages = [
+    ['available', 'Online', 'Spare aboard'], ['isolated', 'Isolated', 'Greenway on emergency lighting'],
+    ['replaced', 'Cartridge installed', 'Power still isolated'], ['complete', 'Restored', 'Daylight feed reconnected']
+  ];
+  const cards = stages.map(([phase, title, note]) => {
+    const card = document.createElement('figure');
+    card.innerHTML = `<a><img></a><figcaption><strong>${title}</strong>${note}</figcaption>`;
+    document.querySelector('main').append(card);
+    return { phase, title, link: card.querySelector('a'), image: card.querySelector('img') };
+  });
+  function show() {
+    const { view, time, tier } = controls.elements;
+    for (const { phase, title, link, image } of cards) {
+      const key = `${tier.value}-${phase}-${time.value}-${view.value}`;
+      image.alt = `${view.selectedOptions[0].text} · ${title} · ${time.value} · ${tier.value}`;
+      link.href = image.src = `frames/${sunlineFrames[key]}.webp`;
+    }
+  }
+  controls.addEventListener('change', show);
+  show();
+</script>
+</html>

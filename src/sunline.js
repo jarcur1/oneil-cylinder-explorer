@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RADIUS, LENGTH, GRAVITY, gravityAtHeight } from "./habitat.js";
+import { RADIUS, GRAVITY, gravityAtHeight } from "./habitat.js";
 import { addCivicBlock, addCivicSolid } from "./civic-primitives.js";
 import { surfacePos, addOrientedPanel } from "./surface.js";
 import {
@@ -8,10 +8,6 @@ import {
   SPINE_ROOF_HEIGHT,
   axialArc,
   axialAngle,
-  SUNLINE_MODULE_COUNT,
-  SUNLINE_MODULE_LENGTH,
-  SERVICE_MODULE_INDEX,
-  SERVICE_MODULE_Y,
   SUNLINE_TRACK_MIN_Y,
   SUNLINE_TRACK_MAX_Y,
   SUNLINE_CORRIDOR_MIN_Y,
@@ -19,6 +15,9 @@ import {
   ENDCAP_HUBS,
 } from "./sunline-layout.js";
 import { createSunlineState } from "./sunline-state.js";
+import { addRadiance } from "./sunline-radiance.js";
+import { addSunlineHardware } from "./sunline-hardware.js";
+import { createServicePanel } from "./sunline-panel.js";
 
 // Sign creation requires the same real canvas support as the rest of the world.
 function createSignMaterial(text, bgColor = "#152d2b", fgColor = "#f1eddb") {
@@ -179,7 +178,7 @@ function createOrientedSign(parent, text, pos, facing, width = 3.6, height = 0.9
  *   update: (dt: number, elapsed?: number, playerState?: object) => void
  * }}
  */
-export function createSunline(parent, initialPhase = "available") {
+export function createSunline(parent, initialPhase, graphics) {
   const state = createSunlineState(initialPhase);
 
   // Root dynamic group excluded from static shadow bake
@@ -205,15 +204,7 @@ export function createSunline(parent, initialPhase = "available") {
       opacity: 0.32,
     }),
     lampLit: new THREE.MeshBasicMaterial({ color: 0xfff6dc }),
-    coreLit: new THREE.MeshBasicMaterial({ color: 0xfffbee }),
     emitterLit: new THREE.MeshBasicMaterial({ color: 0xfffbee }),
-    coreDark: new THREE.MeshLambertMaterial({ color: 0x1a2126 }),
-    glowHalo: new THREE.MeshBasicMaterial({
-      color: 0xffe899,
-      transparent: true,
-      opacity: 0.28,
-      side: THREE.DoubleSide,
-    }),
     statusGreen: new THREE.MeshBasicMaterial({ color: 0x22c55e }),
     statusAmber: new THREE.MeshBasicMaterial({ color: 0xf59e0b }),
     statusRed: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
@@ -854,130 +845,21 @@ export function createSunline(parent, initialPhase = "available") {
   sunlineCoreArray.name = "sunline_core_array";
   sunlineGroup.add(sunlineCoreArray);
 
-  let targetCoreMesh = null;
-  let targetGlowMesh = null;
-  let targetDarkCoreMesh = null;
-
-  const moduleLen = SUNLINE_MODULE_LENGTH;
-  const coreGeo = new THREE.CylinderGeometry(1.6, 1.6, moduleLen, 24);
-  const glowGeo = new THREE.CylinderGeometry(3.6, 3.6, moduleLen, 24, 1, true);
-
-  for (let i = 0; i < SUNLINE_MODULE_COUNT; i++) {
-    const moduleCenterY =
-      -(LENGTH - 8) / 2 + SUNLINE_MODULE_LENGTH * (i + 0.5);
-
-    const moduleGroup = new THREE.Group();
-    moduleGroup.name = `sunline_module_${i}`;
-    sunlineCoreArray.add(moduleGroup);
-
-    // Dark casing ring collars and structural braces at module joints
-    const collarGeo = new THREE.CylinderGeometry(1.7, 1.7, 0.8, 24, 1, true);
-    const collar1 = new THREE.Mesh(collarGeo, mats.metalDark);
-    const collar2 = new THREE.Mesh(collarGeo, mats.metalDark);
-    collar1.castShadow = false;
-    collar2.castShadow = false;
-    collar1.position.set(0, moduleCenterY - moduleLen / 2 + 0.5, 0);
-    collar2.position.set(0, moduleCenterY + moduleLen / 2 - 0.5, 0);
-    collar1.name = `sunline_casing_${i}`;
-    moduleGroup.add(collar1);
-    moduleGroup.add(collar2);
-
-    if (i === SERVICE_MODULE_INDEX) {
-      // Module 1 (SL-02): Isolatable target section
-      targetCoreMesh = new THREE.Mesh(coreGeo, mats.coreLit);
-      targetCoreMesh.name = `sunline_core_${i}`;
-      targetCoreMesh.castShadow = false;
-      targetCoreMesh.receiveShadow = false;
-      targetCoreMesh.position.set(0, moduleCenterY, 0);
-      moduleGroup.add(targetCoreMesh);
-
-      targetGlowMesh = new THREE.Mesh(glowGeo, mats.glowHalo);
-      targetGlowMesh.name = `sunline_glow_${i}`;
-      targetGlowMesh.castShadow = false;
-      targetGlowMesh.receiveShadow = false;
-      targetGlowMesh.position.set(0, moduleCenterY, 0);
-      moduleGroup.add(targetGlowMesh);
-
-      // Dark offline core casing shown when unlit
-      targetDarkCoreMesh = new THREE.Mesh(coreGeo, mats.coreDark);
-      targetDarkCoreMesh.name = `sunline_core_dark_${i}`;
-      targetDarkCoreMesh.castShadow = false;
-      targetDarkCoreMesh.receiveShadow = false;
-      targetDarkCoreMesh.position.set(0, moduleCenterY, 0);
-      targetDarkCoreMesh.visible = false;
-      moduleGroup.add(targetDarkCoreMesh);
-    } else {
-      // Other 8 modules: Always lit
-      const litCore = new THREE.Mesh(coreGeo, mats.coreLit);
-      litCore.name = `sunline_core_${i}`;
-      litCore.castShadow = false;
-      litCore.receiveShadow = false;
-      litCore.position.set(0, moduleCenterY, 0);
-      moduleGroup.add(litCore);
-
-      const litGlow = new THREE.Mesh(glowGeo, mats.glowHalo);
-      litGlow.name = `sunline_glow_${i}`;
-      litGlow.castShadow = false;
-      litGlow.receiveShadow = false;
-      litGlow.position.set(0, moduleCenterY, 0);
-      moduleGroup.add(litGlow);
-    }
-  }
+  const radiance = addRadiance(sunlineCoreArray, graphics);
+  addSunlineHardware(sunlineCoreArray, graphics);
+  const panel = createServicePanel(sunlineGroup);
 
   // =========================================================================
-  // 7. MODULE SL-02 SIDE SERVICE PANEL (at SERVICE_MODULE_Y, visible from trolley)
-  // =========================================================================
-  const panelGroup = new THREE.Group();
-  panelGroup.name = "sunline_panel_sl02";
-  sunlineGroup.add(panelGroup);
-
-  // Positioned along the side of the rail corridor (x = 1.8, h = AXIAL_HEIGHT + 1.4, eye clearance > 0.3m)
-  const panelHousingGeo = new THREE.BoxGeometry(0.3, 1.4, 1.2);
-  const panelHousing = new THREE.Mesh(panelHousingGeo, mats.metalDark);
-  panelHousing.castShadow = false;
-  panelHousing.position.copy(surfacePos(SPINE_THETA + axialAngle(1.8), SERVICE_MODULE_Y, AXIAL_HEIGHT + 1.4));
-  panelGroup.add(panelHousing);
-
-  // Service panel indicator sign with prominent [E] marker
-  const panelSignPos = surfacePos(SPINE_THETA + axialAngle(1.64), SERVICE_MODULE_Y, AXIAL_HEIGHT + 1.8);
-  createOrientedSign(
-    panelGroup,
-    "SUNLINE MODULE SL-02 · SERVICE ACCESS\n[E] ACCESS EMITTER BAY",
-    panelSignPos,
-    "west",
-    1.3,
-    0.55,
-    "#262114",
-  );
-
-  // Receptacle slot for replacement emitter cartridge
-  const sl02EmitterGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.8, 12);
-  sl02EmitterGeo.rotateZ(Math.PI / 2);
-  const sl02EmitterMesh = new THREE.Mesh(sl02EmitterGeo, mats.emitterLit);
-  sl02EmitterMesh.name = "sunline_panel_emitter";
-  sl02EmitterMesh.castShadow = false;
-  sl02EmitterMesh.receiveShadow = false;
-  sl02EmitterMesh.position.copy(surfacePos(SPINE_THETA + axialAngle(1.68), SERVICE_MODULE_Y, AXIAL_HEIGHT + 1.1));
-  sl02EmitterMesh.visible = false;
-  panelGroup.add(sl02EmitterMesh);
-
-  // =========================================================================
-  // 8. VISUAL PHASE SYNCHRONIZATION
+  // 7. VISUAL PHASE SYNCHRONIZATION
   // =========================================================================
   function syncVisualPhase(phase) {
-    const isTargetLit = phase === "available" || phase === "complete";
-    if (targetCoreMesh) targetCoreMesh.visible = isTargetLit;
-    if (targetGlowMesh) targetGlowMesh.visible = isTargetLit;
-    if (targetDarkCoreMesh) targetDarkCoreMesh.visible = !isTargetLit;
+    const districtStatus = state.getDistrictStatus();
+    radiance.setOnline(districtStatus.online);
+    panel.setPhase(phase);
 
     // Trolley carries spare emitter in available and isolated phases; consumed in replaced/complete
     if (spareEmitterMesh) {
       spareEmitterMesh.visible = phase === "available" || phase === "isolated";
-    }
-
-    // SL-02 panel shows newly installed emitter in replaced and complete phases
-    if (sl02EmitterMesh) {
-      sl02EmitterMesh.visible = phase === "replaced" || phase === "complete";
     }
 
     // Hub console status indicator colors
@@ -989,7 +871,6 @@ export function createSunline(parent, initialPhase = "available") {
     }
     if (hubAIndicator) hubAIndicator.material = indicatorMat;
     if (hubBIndicator) hubBIndicator.material = indicatorMat;
-    const districtStatus = state.getDistrictStatus();
     for (let i = 0; i < consoleDisplays.length; i++) {
       consoleDisplays[i].update(phase, districtStatus);
     }
@@ -999,7 +880,7 @@ export function createSunline(parent, initialPhase = "available") {
   syncVisualPhase(state.getPhase());
 
   // =========================================================================
-  // 9. LIFECYCLE, ACTIVE TOGGLE & UPDATE
+  // 8. LIFECYCLE, ACTIVE TOGGLE & UPDATE
   // =========================================================================
   let active = false;
   trolleyGroup.visible = false;
@@ -1040,9 +921,7 @@ export function createSunline(parent, initialPhase = "available") {
 
   function setLighting(lighting) {
     if (!lighting?.sunline) return;
-    mats.coreLit.color.setHex(lighting.sunline.coreColor);
-    mats.glowHalo.color.setHex(lighting.sunline.haloColor);
-    mats.glowHalo.opacity = lighting.sunline.haloOpacity;
+    radiance.setLighting(lighting.sunline);
     mats.lampLit.color.setHex(lighting.sunline.lampColor);
   }
 

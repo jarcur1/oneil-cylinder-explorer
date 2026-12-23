@@ -88,6 +88,8 @@ The trolley travels the full **1720 m** between Endcaps A and B (`y ∈ [−860,
 
 The artificial axial luminaire has **nine visual sections** spanning **1792 m** (`LENGTH − 8`). Only the assigned SL-02 section goes dark while isolated or awaiting restoration; its casing remains visible, the other eight sections stay lit, and the spare/installed emitter props follow the job. Both endcap console faces and the Sunline Engineering card report **Greenway Commons · DAYLIGHT ONLINE** or **EMERGENCY LIGHTING**. Other machinery labels remain scenery.
 
+Look up from Greenway to see the reflector banks split the sunline into sections. At **06:15** and **19:45**, light spreads into the haze across the cylinder. **Performance** keeps a narrower glow. From the trolley, look sideways at the SL-02 bay to check the cartridge and power state. An installed cartridge still needs the endcap console to bring the section back online.
+
 ### Greenway feels the repair
 
 SL-02 is the logical daylight feed for **Greenway Commons**. Isolation fades its surface daylight down over **1.2 seconds**, leaving the existing warm lamps, glowing signs, and windows visible. Installing the emitter alone does not restore daylight; the endcap console completes the circuit. Restoration fades daylight back in. The effect follows world-space district bounds, including terrain, instanced scenery, moving residents, and carried cargo, with a soft boundary. Meridian, the opposite circumference, underground service lighting, and axial hubs are not blacked out. This is an authored lighting consequence, not accurate light transport or electrical simulation.

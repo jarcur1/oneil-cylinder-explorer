@@ -523,6 +523,10 @@ export function applyAtmosphere(scene, district, terrain, obstacles, graphics) {
     ambientLight.intensity = lighting.ambient.intensity;
 
     const nightGlow = lighting.nightGlow ?? 0;
+    // The twilight band peaks halfway through dawn/dusk. At 100 m even
+    // peak haze contributes ~1%; across the 720 m bore it reaches ~41%.
+    const twilight = 4 * nightGlow * (1 - nightGlow);
+    scene.fog.density = HAZE_DENSITY * (1 + 0.22 * twilight - 0.08 * nightGlow);
     lightMeridianPlaza.intensity = 16 * nightGlow;
     lightMeridianPromenade.intensity = 14 * nightGlow;
 

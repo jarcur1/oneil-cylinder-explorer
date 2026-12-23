@@ -32,7 +32,7 @@ import { LANDMARKS } from "./landmarks.js";
 import { wrappedDeltaTheta } from "./cylinder-math.js";
 import { createReservoir } from "./reservoir.js";
 import { createStillwaterCare } from "./stillwater-care.js";
-import { inReservoir } from "./reservoir-layout.js";
+import { inReservoir, RESERVOIR_BOUNDS } from "./reservoir-layout.js";
 import { MIDTOWN_LAYOUT, inMidtown } from "./midtown-layout.js";
 import { buildCityBlocks } from "./city-block-kit.js";
 import {
@@ -96,6 +96,14 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
   const colors = new Float32Array(numVerts * 3);
   const indices = new Uint32Array(segsT * segsY * 6);
 
+  // Hoist axial functions out of the 385 repeated circumferential strips.
+  const river = new Float64Array(segsY + 1);
+  const grass = new Float64Array(segsY + 1);
+  for (let j = 0; j <= segsY; j++) {
+    const y = -LENGTH / 2 + (j / segsY) * LENGTH;
+    river[j] = getRiverTheta(y);
+    grass[j] = Math.cos(y * 0.03);
+  }
   for (let i = 0; i <= segsT; i++) {
     const theta = (i / segsT) * Math.PI * 2;
     const sinT = Math.sin(theta);
@@ -105,6 +113,9 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     const nz = cosT;
 
     const dCenterArc = shortestArc(theta, 0) * RADIUS;
+    const grassScale = Math.sin(theta * 10);
+    const sectorId = Math.floor((theta - 2.4) / 0.35);
+    const overReserve = theta * RADIUS >= RESERVOIR_BOUNDS.minS && theta * RADIUS <= RESERVOIR_BOUNDS.maxS;
 
     for (let j = 0; j <= segsY; j++) {
       const y = -LENGTH / 2 + (j / segsY) * LENGTH;
@@ -127,18 +138,17 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
       let b = 0.22;
 
       // Natural grass subtle modulation
-      const grassNoise = Math.sin(theta * 10) * Math.cos(y * 0.03) * 0.04;
+      const grassNoise = grassScale * grass[j] * 0.04;
       r += grassNoise;
       g += grassNoise;
       b += grassNoise * 0.5;
 
-      const riverThetaY = getRiverTheta(y);
-      const dRiverArcY = shortestArc(theta, riverThetaY) * RADIUS;
+      // The river stays far from the seam; only the nearest 16 m matter.
+      const dRiverArcY = Math.abs(theta - river[j]) * RADIUS;
 
       // Farm strips overhead (theta ~ 2.4 to 5.2)
       if (theta > 2.4 && theta < 5.2) {
         const stripId = Math.floor((y + LENGTH / 2) / 36);
-        const sectorId = Math.floor((theta - 2.4) / 0.35);
         const plotHash = (((stripId * 73 + sectorId * 37) % 6) + 6) % 6;
 
         if (plotHash === 0) {
@@ -232,7 +242,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
       }
 
       // The authored reserve replaces the overhead agricultural strips.
-      if (inReservoir(theta * RADIUS, y)) {
+      if (overReserve && y >= RESERVOIR_BOUNDS.minY && y <= RESERVOIR_BOUNDS.maxY) {
         const variation = 0.025 * Math.sin(theta * 35 + y * 0.021) +
           0.018 * Math.cos(y * 0.047 - theta * 21);
         r = 0.18 + variation;
@@ -892,7 +902,7 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
     worldGroup.add(ringTorusMesh);
   }
 
-  const sunline = createSunline(worldGroup, saved.sunlinePhase);
+  const sunline = createSunline(worldGroup, saved.sunlinePhase, graphics);
   const districtGroup = new THREE.Group();
   districtGroup.name = "inhabited_districts";
   worldGroup.add(districtGroup);
