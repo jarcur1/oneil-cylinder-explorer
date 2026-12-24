@@ -549,12 +549,12 @@ export function createSunline(parent, initialPhase, graphics) {
     const rimSignPos = surfacePos(rimTheta, columnBaseY + (isA ? 0.85 : -0.85), 2.2);
     createOrientedSign(
       rimGroup,
-      `RADIAL LIFT TO AXIAL SERVICE SPINE (${axialGravityLabel})\n[E] TAKE LIFT TO ${hubData.label.toUpperCase()} HUB`,
+      `${isA ? "A  /  PORT" : "B  /  OBSERVATORY"}    ·    ${axialGravityLabel}\n[E] RADIAL LIFT TO AXIAL HUB`,
       rimSignPos,
       isA ? "north" : "south",
-      2.8,
-      0.9,
-      "#152b2b",
+      2.6,
+      0.74,
+      isA ? "#3b271a" : "#0d304b",
     );
 
     // 3.2 Continuous radial lift shaft connecting h=0 to axialFloorBase

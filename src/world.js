@@ -26,6 +26,7 @@ import { createMaintenance } from "./maintenance.js";
 import { createServiceLevel } from "./service-level.js";
 import { SERVICE_FLOOR } from "./service-layout.js";
 import { createSunline } from "./sunline.js";
+import { addEndcaps } from "./endcaps.js";
 import { createTram } from "./tram.js";
 import { STILLWATER_TRAM_LINE, inStillwaterTramCorridor } from "./tram-layout.js";
 import { LANDMARKS } from "./landmarks.js";
@@ -802,78 +803,13 @@ export function createWorld(scene, camera, saved = {}, options = {}) {
   worldGroup.add(trunkMesh);
   worldGroup.add(canopyMesh);
 
-  // 5. Endcaps & Tall Structural Ring Structures
-  const endcapMat = new THREE.MeshStandardMaterial({
-    color: 0x1a262e,
-    roughness: 0.75,
-    metalness: 0.35,
-    side: THREE.DoubleSide,
-  });
-
+  // 5. Endcaps & structural rings
+  addEndcaps(worldGroup, graphics);
   const ringGirdMat = new THREE.MeshStandardMaterial({
     color: 0x243742,
     roughness: 0.6,
     metalness: 0.5,
   });
-
-  const accentMat = new THREE.MeshBasicMaterial({
-    color: 0x00f5d4,
-  });
-
-  const endPositions = [-LENGTH / 2, LENGTH / 2];
-
-  for (const yEnd of endPositions) {
-    const endGroup = new THREE.Group();
-
-    // Circular Endcap Disc
-    const discGeo = new THREE.CircleGeometry(RADIUS, 96);
-    const discMesh = new THREE.Mesh(discGeo, endcapMat);
-    discMesh.position.set(0, yEnd, 0);
-    discMesh.rotation.x = yEnd < 0 ? -Math.PI / 2 : Math.PI / 2;
-    endGroup.add(discMesh);
-
-    // Concentric detail rings scaled out to RADIUS while keeping metre beam thickness
-    const ringRadii = [];
-    for (let rr = 35; rr <= RADIUS - 20; rr += 50) {
-      ringRadii.push(rr);
-    }
-    for (const rr of ringRadii) {
-      const ringGeo = new THREE.RingGeometry(rr - 1.2, rr + 1.2, 64);
-      const ringMesh = new THREE.Mesh(ringGeo, ringGirdMat);
-      ringMesh.position.set(0, yEnd + (yEnd < 0 ? 0.3 : -0.3), 0);
-      ringMesh.rotation.x = discMesh.rotation.x;
-      endGroup.add(ringMesh);
-    }
-
-    // Glowing teal docking ring
-    const glowRingGeo = new THREE.RingGeometry(54, 55.5, 64);
-    const glowRingMesh = new THREE.Mesh(glowRingGeo, accentMat);
-    glowRingMesh.position.set(0, yEnd + (yEnd < 0 ? 0.4 : -0.4), 0);
-    glowRingMesh.rotation.x = discMesh.rotation.x;
-    endGroup.add(glowRingMesh);
-    // 12 Radial Bulkhead Spokes
-    for (let k = 0; k < 12; k++) {
-      const angle = (k / 12) * Math.PI * 2;
-      const spokeGeo = new THREE.BoxGeometry(1.4, 0.8, RADIUS - 20);
-      const spokeMesh = new THREE.Mesh(spokeGeo, ringGirdMat);
-      const spokeDist = (RADIUS + 20) / 2;
-      spokeMesh.position.set(
-        Math.sin(angle) * spokeDist,
-        yEnd + (yEnd < 0 ? 0.6 : -0.6),
-        -Math.cos(angle) * spokeDist,
-      );
-      spokeMesh.rotation.y = -angle;
-      endGroup.add(spokeMesh);
-    }
-
-    // Central Docking Airlock Hub
-    const hubGeo = new THREE.CylinderGeometry(15, 15, 14, 32);
-    const hubMesh = new THREE.Mesh(hubGeo, ringGirdMat);
-    hubMesh.position.set(0, yEnd + (yEnd < 0 ? 7 : -7), 0);
-    endGroup.add(hubMesh);
-
-    worldGroup.add(endGroup);
-  }
 
   // Structural rings sit entirely outside the shell so they never break the walking surface.
   // Tessellation is fine enough that the inner edge's chords stay outside RADIUS too
