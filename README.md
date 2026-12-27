@@ -76,6 +76,10 @@ Carried seed and produce crates stay visible aboard. A tram car does not allow s
 
 ## Endcaps and sunline maintenance
 
+Endcap A is the freight port. Look south from Aurora Fields for the amber cargo doors and orange gantries. Endcap B is the observatory: look north from the stadium for its blue viewing galleries and optical array. Both are landmarks, not new playable floors. Follow the matching amber or blue markings to the radial lifts.
+
+[Compare the old and new endcaps](docs/endcaps/index.html) from the axis, the districts and both trolley approaches at noon, dusk and night.
+
 At **Endcap A rim access**, approach the marked pad and press **E**. The radial lift arrives in an enclosed maintenance hub **350 m above the living surface**, only **10 m from the spin axis**. Its at-rest gravity is **0.028 g** (`10/360 g`). Magnetic boots secure your feet: WASD walks slowly, with no sprinting or jumping. The return pad brings you back to the **1.000 g** rim.
 
 The **Sunline Engineering** card tracks a three-step job:

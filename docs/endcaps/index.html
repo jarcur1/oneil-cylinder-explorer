@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>New Dawn · Endcap survey</title>
+<style>
+  * { box-sizing:border-box }
+  :root { color-scheme:dark; font:16px/1.5 system-ui,sans-serif; background:#091619; color:#faf6e7; --accent:#ffbc67 }
+  body { max-width:1320px; margin:auto; padding:clamp(16px,3vw,38px) }
+  header, form, footer, nav { display:flex; gap:16px; align-items:center; flex-wrap:wrap; justify-content:space-between }
+  h1 { font-size:clamp(30px,4vw,52px); font-weight:500; letter-spacing:-.05em; margin:0 }
+  small, label, b { font-size:11px; font-weight:700; color:var(--accent); letter-spacing:.13em; text-transform:uppercase }
+  select, button { background:#12292e; border:1px solid #375258; border-radius:6px; display:block; padding:10px; font:15px system-ui; color:#fff; cursor:pointer }
+  select { margin-top:5px; width:100% }
+  button:hover, :focus-visible { outline:2px solid var(--accent) }
+  main { --cut:32%; margin:20px 0 12px; aspect-ratio:8/5; position:relative; overflow:hidden; border-radius:12px; background:#10232a }
+  img { width:100%; position:absolute; inset:0 }
+  #old { clip-path:inset(0 calc(100% - var(--cut)) 0 0) }
+  b { position:absolute; top:14px; border-radius:4px; background:#081619da; padding:7px 12px; pointer-events:none }
+  #left { left:14px; color:white } #right { right:14px }
+  input { position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0; cursor:ew-resize }
+  main:focus-within { outline:2px solid var(--accent) }
+  span { position:absolute; left:var(--cut); height:100%; width:2px; background:#fff; pointer-events:none }
+  span::before { content:'‹  ›'; white-space:pre; position:absolute; top:50%; transform:translate(-50%,-50%); border-radius:24px; background:white; color:#10232a; font-size:24px; padding:1px 11px 5px }
+  footer { color:#b2c6c8; font-size:14px } nav { gap:8px }
+  @media(max-width:600px){ form { width:100%; gap:8px } label:first-child { flex:1 } select { font-size:13px } }
+</style>
+<header>
+  <div><small>New Dawn &nbsp; / &nbsp; Habitat survey &nbsp; / &nbsp; 03</small><h1>Endcap survey</h1></div>
+  <form>
+    <label>Viewpoint<select id="view">
+      <optgroup label="Endcap A · Freight port">
+        <option value="axis-a">A · Axis</option><option value="aurora">A · Aurora Fields</option>
+        <option value="rim-a">A · Rim station</option><option value="lift-a">A · Lift</option><option value="dock-a">A · Trolley arrival</option>
+      </optgroup>
+      <optgroup label="Endcap B · Observatory">
+        <option value="axis-b">B · Axis</option><option value="vesper">B · Vesper Gardens</option>
+        <option value="stadium">B · Stadium</option><option value="rim-b">B · Rim station</option>
+        <option value="lift-b">B · Lift</option><option value="dock-b">B · Trolley arrival</option>
+      </optgroup>
+    </select></label>
+    <label>Habitat time<select id="hour"><option value="noon">12:00 · Noon</option><option value="dusk">19:45 · Dusk</option><option value="night">23:00 · Night</option></select></label>
+  </form>
+</header>
+<main>
+  <img id="current"><img id="old">
+  <b id="left">Before</b><b id="right">After</b><span></span>
+  <input type="range" min="0" max="100" value="32" aria-label="Percentage of original view visible">
+</main>
+<footer>Drag the divider or use the arrow keys. High · 1280 × 800
+  <nav><button type="button" data-cut="100">Before</button><button type="button" data-cut="50">Compare</button><button type="button" data-cut="0">After</button></nav>
+</footer>
+<script>
+  const view = document.querySelector('#view'), hour = document.querySelector('#hour');
+  const range = document.querySelector('input');
+  function divide() {
+    document.querySelector('main').style.setProperty('--cut',range.value+'%');
+    document.querySelector('#left').hidden = range.value < 18;
+    document.querySelector('#right').hidden = range.value > 82;
+  }
+  function show() {
+    const title = view.selectedOptions[0].text + ' at ' + hour.selectedOptions[0].text;
+    document.body.style.setProperty('--accent',title.startsWith('A') ? '#ffbc67' : '#86e6ff');
+    for (const [id,phase] of [['old','before'],['current','after']]) {
+      const image = document.getElementById(id);
+      image.alt = `${title}, ${phase} remaster`;
+      image.src = `${phase}/${view.value}-${hour.value}.webp`;
+    }
+  }
+  document.querySelector('form').addEventListener('change',show);
+  range.addEventListener('input',divide);
+  for (const button of document.querySelectorAll('button')) button.onclick = () => { range.value = button.dataset.cut; divide(); };
+  show(); divide();
+</script>
+</html>
